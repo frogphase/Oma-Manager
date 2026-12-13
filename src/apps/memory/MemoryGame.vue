@@ -1,0 +1,214 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { symbols, levels } from './symbols.js'
+
+// Wie lange zwei falsche Karten offen bleiben – bewusst großzügig
+const MISMATCH_DELAY_MS = 1800
+
+const level = ref(null)
+const cards = ref([])
+const openCards = ref([])
+const busy = ref(false)
+
+const finished = computed(
+  () => cards.value.length > 0 && cards.value.every((c) => c.matched),
+)
+const foundPairs = computed(() => cards.value.filter((c) => c.matched).length / 2)
+const rows = computed(() => (level.value ? (level.value.pairs * 2) / level.value.cols : 1))
+
+function shuffle(list) {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function start(chosen) {
+  level.value = chosen
+  const picked = shuffle(symbols).slice(0, chosen.pairs)
+  cards.value = shuffle(
+    picked.flatMap((s, i) => [
+      { id: `${i}a`, ...s, open: false, matched: false },
+      { id: `${i}b`, ...s, open: false, matched: false },
+    ]),
+  )
+  openCards.value = []
+  busy.value = false
+}
+
+function backToLevels() {
+  level.value = null
+  cards.value = []
+}
+
+function flip(card) {
+  if (busy.value || card.open || card.matched) return
+  card.open = true
+  openCards.value.push(card)
+
+  if (openCards.value.length < 2) return
+
+  const [a, b] = openCards.value
+  if (a.emoji === b.emoji) {
+    a.matched = b.matched = true
+    openCards.value = []
+  } else {
+    busy.value = true
+    setTimeout(() => {
+      a.open = b.open = false
+      openCards.value = []
+      busy.value = false
+    }, MISMATCH_DELAY_MS)
+  }
+}
+</script>
+
+<template>
+  <!-- Auswahl der Schwierigkeit -->
+  <section v-if="!level" class="level-select">
+    <h2>🃏 Memory</h2>
+    <p>Wie viele Karten möchtest du heute?</p>
+    <div class="levels">
+      <button v-for="l in levels" :key="l.pairs" class="level-button" @click="start(l)">
+        <span class="level-label">{{ l.label }}</span>
+        <span class="level-hint">{{ l.hint }}</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Spielfeld -->
+  <section v-else class="game">
+    <div class="status" aria-live="polite">
+      <template v-if="finished">🎉 Wunderbar! Du hast alle Paare gefunden!</template>
+      <template v-else>Gefunden: {{ foundPairs }} von {{ level.pairs }} Paaren</template>
+    </div>
+
+    <div
+      class="board"
+      :style="{ '--cols': level.cols, '--rows': rows }"
+    >
+      <button
+        v-for="card in cards"
+        :key="card.id"
+        class="card"
+        :class="{ open: card.open || card.matched, matched: card.matched }"
+        :aria-label="card.open || card.matched ? card.name : 'Verdeckte Karte'"
+        @click="flip(card)"
+      >
+        <span class="card-inner">
+          <span class="card-face card-back" aria-hidden="true">?</span>
+          <span class="card-face card-front" aria-hidden="true">{{ card.emoji }}</span>
+        </span>
+      </button>
+    </div>
+
+    <div class="actions">
+      <button class="big-button primary" @click="start(level)">🔄 Neues Spiel</button>
+      <button class="big-button" @click="backToLevels">Andere Kartenzahl</button>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
+.level-select p { font-size: 1.6rem; margin: 0 0 2rem; }
+
+.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+.level-button {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem 1rem;
+  border: 3px solid var(--border);
+  border-radius: 24px;
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--border);
+}
+.level-button:hover,
+.level-button:focus-visible { border-color: var(--accent); background: var(--accent-light); }
+.level-label { font-size: 2.2rem; font-weight: 700; }
+.level-hint { font-size: 1.3rem; color: var(--muted); }
+
+.status {
+  font-size: 1.6rem;
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 1rem;
+  min-height: 2.4rem;
+}
+
+/* Spielfeld passt sich der Bildschirmhöhe an, damit nichts gescrollt werden muss */
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: 14px;
+  margin: 0 auto;
+  width: min(100%, calc((100vh - 340px) * var(--cols) / var(--rows)));
+}
+
+.card {
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  perspective: 800px;
+  font-family: inherit;
+}
+.card-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.45s;
+  transform-style: preserve-3d;
+}
+.card.open .card-inner { transform: rotateY(180deg); }
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  backface-visibility: hidden;
+  border: 4px solid transparent;
+}
+.card-back {
+  background: var(--card-back);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-weight: 700;
+  box-shadow: 0 4px 0 #2a5640;
+}
+.card:hover .card-back { background: #4a8c69; }
+.card-front {
+  background: var(--card);
+  border-color: var(--border);
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  transform: rotateY(180deg);
+}
+.card.matched .card-front {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+</style>
