@@ -9,6 +9,7 @@ Eine Sammlung kleiner, seniorenfreundlicher Anwendungen für Oma – gebündelt 
 | App | Beschreibung | Status |
 |-----|--------------|--------|
 | 🃏 Memory | Paare finden, große Karten, kein Zeitdruck, keine Punkte | ✅ v0.1 |
+| 🔢 Sudoku | 4×4, 6×6 oder 9×9 · große Zahlentasten · Tipp-Knopf · Fehler nur auf Wunsch | ✅ v0.1 |
 
 ## Gestaltungsprinzipien
 

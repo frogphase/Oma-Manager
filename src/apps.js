@@ -8,4 +8,11 @@ export const apps = [
     description: 'Finde die passenden Paare',
     component: () => import('./apps/memory/MemoryGame.vue'),
   },
+  {
+    id: 'sudoku',
+    title: 'Sudoku',
+    icon: '🔢',
+    description: 'Zahlenrätsel in drei Größen',
+    component: () => import('./apps/sudoku/SudokuGame.vue'),
+  },
 ]
