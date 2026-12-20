@@ -15,4 +15,11 @@ export const apps = [
     description: 'Zahlenrätsel in drei Größen',
     component: () => import('./apps/sudoku/SudokuGame.vue'),
   },
+  {
+    id: 'klicker',
+    title: 'Klicker',
+    icon: '⭐',
+    description: 'Klicken, Punkte sammeln, Helfer kaufen',
+    component: () => import('./apps/klicker/KlickerGame.vue'),
+  },
 ]
