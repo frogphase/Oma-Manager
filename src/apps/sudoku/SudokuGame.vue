@@ -1,25 +1,42 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { levels, generate } from './generator.js'
+import { levels, generate, peersOf, rowOf, colOf } from './generator.js'
+
+const MAX_MISTAKES = 3
 
 const level = ref(null)
 const cells = ref([]) // { value, given, solution }
 const selected = ref(null)
-const showErrors = ref(false)
+const mistakes = ref(0)
+const checking = ref(false) // „Zahlen prüfen“ gedrückt
 
-const size = computed(() => level.value?.size ?? 9)
-const numbers = computed(() => Array.from({ length: size.value }, (_, i) => i + 1))
 const finished = computed(
   () => cells.value.length > 0 && cells.value.every((c) => c.value === c.solution),
 )
-const filledCount = computed(() => cells.value.filter((c) => c.value).length)
+const gameOver = computed(() => mistakes.value >= MAX_MISTAKES)
+const locked = computed(() => finished.value || gameOver.value)
+
+const message = computed(() => {
+  if (finished.value) return '🎉 Wunderbar! Rätsel gelöst!'
+  if (gameOver.value) return 'Das Spiel ist vorbei'
+  if (checking.value) {
+    return cells.value.some((_, i) => isUnfitting(i))
+      ? 'Orange Zahlen sind noch falsch'
+      : 'Bis jetzt ist alles richtig 👍'
+  }
+  if (selected.value !== null && isConflict(selected.value)) {
+    return `Die ${cells.value[selected.value].value} gibt es hier schon`
+  }
+  return 'Feld anklicken, dann Zahl wählen'
+})
 
 function start(chosen) {
   level.value = chosen
   const { puzzle, solution } = generate(chosen)
   cells.value = puzzle.map((v, i) => ({ value: v, given: v !== 0, solution: solution[i] }))
   selected.value = cells.value.findIndex((c) => !c.given)
-  showErrors.value = false
+  mistakes.value = 0
+  checking.value = false
 }
 
 function backToLevels() {
@@ -28,16 +45,8 @@ function backToLevels() {
   selected.value = null
 }
 
-const rowOf = (i) => Math.floor(i / size.value)
-const colOf = (i) => i % size.value
-const boxOf = (i) =>
-  Math.floor(rowOf(i) / level.value.boxRows) * level.value.boxRows +
-  Math.floor(colOf(i) / level.value.boxCols)
-
 function isRelated(i) {
-  const s = selected.value
-  if (s === null || s === i) return false
-  return rowOf(i) === rowOf(s) || colOf(i) === colOf(s) || boxOf(i) === boxOf(s)
+  return selected.value !== null && peersOf[selected.value].includes(i)
 }
 
 function isSameNumber(i) {
@@ -47,45 +56,58 @@ function isSameNumber(i) {
   return v !== 0 && cells.value[i].value === v
 }
 
-function isWrong(cell) {
-  return showErrors.value && !cell.given && cell.value !== 0 && cell.value !== cell.solution
+// Eigene Zahl, die in Zeile, Spalte oder Kästchen schon vorkommt → rot.
+// Von zwei gleichen eigenen Zahlen wird nur die falsche rot, nicht die richtige.
+function isConflict(i) {
+  const { value, given, solution } = cells.value[i]
+  if (given || value === 0 || value === solution) return false
+  return peersOf[i].some((j) => cells.value[j].value === value)
+}
+
+// Widerspricht (noch) keiner anderen Zahl, stimmt aber nicht mit der Lösung überein
+function isUnfitting(i) {
+  const { value, solution } = cells.value[i]
+  return value !== 0 && value !== solution
 }
 
 // Dicke Linien zwischen den Kästchen
 function borderClass(i) {
-  const r = rowOf(i)
-  const c = colOf(i)
   return {
-    'box-right': (c + 1) % level.value.boxCols === 0 && c < size.value - 1,
-    'box-bottom': (r + 1) % level.value.boxRows === 0 && r < size.value - 1,
+    'box-right': colOf(i) === 2 || colOf(i) === 5,
+    'box-bottom': rowOf(i) === 2 || rowOf(i) === 5,
   }
 }
 
 function enter(n) {
   const i = selected.value
-  if (i === null || finished.value) return
+  if (i === null || locked.value) return
   const cell = cells.value[i]
-  if (cell.given) return
+  // Gleiche Zahl nochmal (z. B. Doppelklick) zählt nicht als neuer Fehler
+  if (cell.given || cell.value === n) return
   cell.value = n
+  checking.value = false
+  if (isConflict(i)) mistakes.value++
 }
 
 function hint() {
+  if (locked.value) return
   let i = selected.value
   if (i === null || cells.value[i].given || cells.value[i].value === cells.value[i].solution) {
     i = cells.value.findIndex((c) => c.value !== c.solution)
   }
   if (i === -1) return
   cells.value[i].value = cells.value[i].solution
+  checking.value = false
   selected.value = i
 }
 
 function onKey(e) {
-  if (!level.value) return
+  if (!level.value || locked.value) return
   const n = Number(e.key)
-  if (n >= 1 && n <= size.value) return enter(n)
+  if (n >= 1 && n <= 9) return enter(n)
   if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') return enter(0)
 
-  const moves = { ArrowUp: -size.value, ArrowDown: size.value, ArrowLeft: -1, ArrowRight: 1 }
+  const moves = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }
   if (moves[e.key] !== undefined && selected.value !== null) {
     e.preventDefault()
     const next = selected.value + moves[e.key]
@@ -98,10 +120,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <!-- Auswahl der Größe -->
+  <!-- Auswahl der Schwierigkeit -->
   <section v-if="!level" class="level-select">
     <h2>🔢 Sudoku</h2>
-    <p>Wie groß soll das Rätsel heute sein?</p>
+    <p>Wie schwer soll das Rätsel heute sein?</p>
     <div class="levels">
       <button v-for="l in levels" :key="l.id" class="level-button" @click="start(l)">
         <span class="level-label">{{ l.label }}</span>
@@ -110,20 +132,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     </div>
     <p class="rules">
       So geht's: In jeder Zeile, jeder Spalte und jedem dick umrandeten Kästchen
-      kommt jede Zahl genau einmal vor.
+      kommt jede Zahl genau einmal vor. Steht eine Zahl dort schon, wird sie rot.
+      Nach drei Fehlern ist das Spiel vorbei.
     </p>
   </section>
 
   <!-- Spielfeld -->
   <section v-else class="game">
     <div class="status" aria-live="polite">
-      <template v-if="finished">🎉 Wunderbar! Das Rätsel ist gelöst!</template>
-      <template v-else>Feld anklicken, dann Zahl wählen</template>
+      <span>{{ message }}</span>
+      <span class="mistakes" :class="{ some: mistakes > 0 }">Fehler: {{ mistakes }}/{{ MAX_MISTAKES }}</span>
     </div>
 
     <div class="layout">
       <div class="board-area">
-        <div class="board" :class="`size-${size}`" :style="{ '--size': size }">
+        <div class="board">
           <button
             v-for="(cell, i) in cells"
             :key="i"
@@ -133,42 +156,44 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
               selected: selected === i,
               related: isRelated(i),
               same: isSameNumber(i),
-              wrong: isWrong(cell),
+              unfitting: checking && isUnfitting(i),
+              wrong: isConflict(i),
               done: finished,
               ...borderClass(i),
             }"
-            :aria-label="`Zeile ${rowOf(i) + 1}, Spalte ${colOf(i) + 1}: ${cell.value || 'leer'}`"
+            :aria-label="`Zeile ${rowOf(i) + 1}, Spalte ${colOf(i) + 1}: ${cell.value || 'leer'}${isConflict(i) ? ', falsch' : ''}`"
+            :disabled="gameOver"
             @click="selected = i"
           >
             {{ cell.value || '' }}
           </button>
+          <div v-if="gameOver" class="game-over" role="alert">
+            <div class="game-over-box">
+              <strong>Das Spiel ist vorbei</strong>
+              <span>Das waren drei Fehler. Macht nichts!</span>
+              <button class="big-button primary" @click="start(level)">🔄 Neues Rätsel</button>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="controls">
-        <div class="numpad" :style="{ '--pad-cols': size === 4 ? 2 : 3 }">
-          <button v-for="n in numbers" :key="n" class="num" :disabled="finished" @click="enter(n)">
+        <div class="numpad">
+          <button v-for="n in 9" :key="n" class="num" :disabled="locked" @click="enter(n)">
             {{ n }}
           </button>
         </div>
         <div class="tools">
-          <button class="big-button" :disabled="finished" @click="enter(0)">⌫ Zahl löschen</button>
-          <button class="big-button" :disabled="finished" @click="hint">💡 Tipp</button>
-          <button
-            class="big-button"
-            :class="{ active: showErrors }"
-            :disabled="finished"
-            @click="showErrors = !showErrors"
-          >
-            {{ showErrors ? '✔ Fehler sichtbar' : '🔍 Fehler zeigen' }}
-          </button>
+          <button class="big-button" :disabled="locked" @click="enter(0)">⌫ Zahl löschen</button>
+          <button class="big-button" :disabled="locked" @click="hint">💡 Tipp</button>
+          <button class="big-button" :disabled="locked" @click="checking = true">🔍 Zahlen prüfen</button>
         </div>
       </div>
     </div>
 
     <div class="actions">
       <button class="big-button primary" @click="start(level)">🔄 Neues Rätsel</button>
-      <button class="big-button" @click="backToLevels">Andere Größe</button>
+      <button class="big-button" @click="backToLevels">Andere Stufe</button>
     </div>
   </section>
 </template>
@@ -204,7 +229,13 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   text-align: center;
   margin-bottom: 1rem;
   min-height: 2.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 2.5rem;
 }
+.mistakes { color: var(--muted); white-space: nowrap; }
+.mistakes.some { color: #c62828; }
 
 .game {
   flex: 1;
@@ -232,12 +263,13 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 .board {
   /* nie höher als das Fenster, damit das Brett immer ganz zu sehen ist */
   --board: min(100cqw, 100cqh, 640px, max(280px, 100vh - 1.5rem));
+  position: relative;
   flex: none;
   width: var(--board);
   height: var(--board);
   display: grid;
-  grid-template-columns: repeat(var(--size), 1fr);
-  grid-template-rows: repeat(var(--size), 1fr);
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(9, 1fr);
   border: 4px solid var(--text);
   border-radius: 10px;
   overflow: hidden;
@@ -250,7 +282,7 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   background: var(--card);
   color: #1f5fa8;
   font-family: inherit;
-  font-size: calc(var(--board) / var(--size) * 0.55);
+  font-size: calc(var(--board) / 9 * 0.55);
   font-weight: 600;
   padding: 0;
   cursor: pointer;
@@ -262,9 +294,36 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 .cell.related { background: #f4ede2; }
 .cell.same { background: #fbe6a8; }
 .cell.selected { background: #ffd966; outline: none; }
-.cell.wrong { color: #c0392b; background: #fbe0dc; }
-.cell.selected.wrong { background: #f6c3bb; }
+.cell.unfitting { color: #9a4b00; background: #ffdcae; }
+/* Fehler: weiße Zahl auf Rot, damit er auch ohne genaues Hinsehen auffällt */
+.cell.wrong { color: #fff; background: #c62828; }
+.cell.selected.wrong { box-shadow: inset 0 0 0 4px #ffd966; }
 .cell.done { background: var(--accent-light); color: var(--accent); }
+
+/* Hinweis über dem Brett, wenn das Spiel nach drei Fehlern vorbei ist */
+.game-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(253, 248, 239, 0.6);
+}
+.game-over-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: 88%;
+  padding: 1rem 0.8rem;
+  text-align: center;
+  line-height: 1.3;
+  background: var(--card);
+  border: 4px solid var(--accent);
+  border-radius: 20px;
+}
+.game-over-box strong { font-size: 1.5rem; }
+.game-over-box .big-button { font-size: 1.2rem; padding: 0.5rem 1rem; white-space: nowrap; }
 
 .controls {
   display: flex;
@@ -279,7 +338,7 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 }
 .numpad {
   display: grid;
-  grid-template-columns: repeat(var(--pad-cols), 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.6rem;
   margin-bottom: 0.4rem;
 }
@@ -297,8 +356,8 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 }
 .num:hover:not(:disabled) { background: var(--accent-light); }
 .controls .big-button { font-size: 1.2rem; text-align: left; padding: 0.6rem 1.2rem; }
-.controls .big-button.active { background: var(--accent-light); }
-button:disabled { opacity: 0.45; cursor: default; }
+button:disabled { cursor: default; }
+.controls button:disabled { opacity: 0.45; }
 
 .actions {
   display: flex;
@@ -310,6 +369,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* Hohes, schmales Fenster: Zahlentasten unter das Brett */
 @media (min-height: 761px) and (max-width: 700px) {
+  .status { flex-direction: column; align-items: center; }
   .layout { flex-direction: column; align-items: center; justify-content: flex-start; }
   .board-area { flex: none; width: 100%; max-width: 640px; aspect-ratio: 1; }
 }
@@ -330,6 +390,9 @@ button:disabled { opacity: 0.45; cursor: default; }
   }
   .layout,
   .controls { display: contents; }
+  .game-over-box { width: 94%; gap: 0.4rem; padding: 0.6rem 0.4rem; }
+  .game-over-box strong { font-size: 1.2rem; }
+  .game-over-box .big-button { font-size: 1.1rem; padding: 0.4rem 0.8rem; }
   .board-area { grid-area: board; min-height: 0; }
   .status {
     grid-area: status;
@@ -340,6 +403,9 @@ button:disabled { opacity: 0.45; cursor: default; }
     line-height: 1.3;
     min-height: 0;
     margin-bottom: 0.5rem;
+    flex-direction: column;
+    align-items: center;
+    flex-wrap: nowrap;
   }
   .numpad { grid-area: numpad; width: 11rem; margin: 0; align-self: start; }
   .num { height: clamp(3rem, calc((100vh - 9rem) / 4), 5rem); }
@@ -360,6 +426,10 @@ button:disabled { opacity: 0.45; cursor: default; }
     line-height: 1.3;
     white-space: nowrap;
   }
+}
+/* Sehr niedrig: Hinweis und Fehlerzähler in eine Zeile */
+@media (max-height: 420px) and (min-width: 860px) {
+  .status { flex-direction: row; justify-content: space-between; column-gap: 0; font-size: 1rem; white-space: nowrap; }
 }
 /* … und dabei auch schmal: Knöpfe unter die Zahlen */
 @media (max-height: 760px) and (max-width: 859px) {

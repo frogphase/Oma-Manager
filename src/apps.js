@@ -13,7 +13,7 @@ export const apps = [
     id: 'sudoku',
     title: 'Sudoku',
     icon: '🔢',
-    description: 'Zahlenrätsel in drei Größen',
+    description: 'Zahlenrätsel in drei Stufen',
     component: () => import('./apps/sudoku/SudokuGame.vue'),
   },
   {

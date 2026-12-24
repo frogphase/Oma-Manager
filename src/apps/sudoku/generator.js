@@ -1,12 +1,38 @@
-// Sudoku-Generator für 4×4, 6×6 und 9×9.
-// Erzeugt eine vollständige Lösung per Backtracking und entfernt dann Zahlen,
-// solange das Rätsel eindeutig lösbar bleibt.
+// Sudoku-Generator (9×9) mit Schwierigkeitsgraden.
+// Erzeugt eine vollständige Lösung und entfernt dann Zahlen, solange sich das Rätsel
+// allein mit den Denkschritten der gewählten Stufe lösen lässt. Dadurch ist es immer
+// eindeutig, und man muss nie raten. Rätsel, die schon mit den Schritten der leichteren
+// Stufe (easier) aufgehen, werden verworfen.
+//
+// Denkschritte:
+//   box  – im 3×3-Kästchen gibt es für eine Zahl nur noch einen Platz (am leichtesten)
+//   line – in Zeile oder Spalte gibt es für eine Zahl nur noch einen Platz
+//   cell – in ein Feld passt nur noch eine einzige Zahl (am schwersten zu sehen)
 
 export const levels = [
-  { id: 's4', label: 'Ganz leicht', hint: '4 × 4 Felder', size: 4, boxRows: 2, boxCols: 2, holes: 8 },
-  { id: 's6', label: 'Leicht', hint: '6 × 6 Felder', size: 6, boxRows: 2, boxCols: 3, holes: 16 },
-  { id: 's9', label: 'Klassisch', hint: '9 × 9 Felder', size: 9, boxRows: 3, boxCols: 3, holes: 38 },
+  { id: 'leicht', label: 'Leicht', hint: 'Viele Zahlen vorgegeben', holes: 36, steps: ['box'] },
+  { id: 'mittel', label: 'Mittel', hint: 'Etwas mehr zum Knobeln', holes: 45, steps: ['box', 'line'], easier: ['box'] },
+  { id: 'schwer', label: 'Schwer', hint: 'Wenige Zahlen vorgegeben', holes: 52, steps: ['box', 'line', 'cell'], easier: ['box', 'line'] },
 ]
+
+const ALL = 0b1111111110 // Bits 1–9
+const MAX_ATTEMPTS = 200
+
+export const rowOf = (i) => Math.floor(i / 9)
+export const colOf = (i) => i % 9
+export const boxOf = (i) => Math.floor(rowOf(i) / 3) * 3 + Math.floor(colOf(i) / 3)
+
+const range = Array.from({ length: 81 }, (_, i) => i)
+const groups = (of) => Array.from({ length: 9 }, (_, g) => range.filter((i) => of(i) === g))
+const boxes = groups(boxOf)
+const lines = [...groups(rowOf), ...groups(colOf)]
+
+// Alle Felder, die sich mit Feld i Zeile, Spalte oder Kästchen teilen
+export const peersOf = range.map((i) =>
+  range.filter(
+    (j) => j !== i && (rowOf(i) === rowOf(j) || colOf(i) === colOf(j) || boxOf(i) === boxOf(j)),
+  ),
+)
 
 function shuffle(list) {
   const a = [...list]
@@ -17,68 +43,82 @@ function shuffle(list) {
   return a
 }
 
-function canPlace(grid, level, row, col, n) {
-  const { size, boxRows, boxCols } = level
-  for (let i = 0; i < size; i++) {
-    if (grid[row * size + i] === n || grid[i * size + col] === n) return false
-  }
-  const r0 = row - (row % boxRows)
-  const c0 = col - (col % boxCols)
-  for (let r = r0; r < r0 + boxRows; r++) {
-    for (let c = c0; c < c0 + boxCols; c++) {
-      if (grid[r * size + c] === n) return false
-    }
-  }
-  return true
-}
-
-function fill(grid, level) {
+function fill(grid) {
   const idx = grid.indexOf(0)
   if (idx === -1) return true
-  const row = Math.floor(idx / level.size)
-  const col = idx % level.size
-  for (const n of shuffle(Array.from({ length: level.size }, (_, i) => i + 1))) {
-    if (canPlace(grid, level, row, col, n)) {
-      grid[idx] = n
-      if (fill(grid, level)) return true
-      grid[idx] = 0
-    }
+  for (const n of shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9])) {
+    if (peersOf[idx].some((j) => grid[j] === n)) continue
+    grid[idx] = n
+    if (fill(grid)) return true
+    grid[idx] = 0
   }
   return false
 }
 
-// Zählt Lösungen, bricht bei 2 ab (wir brauchen nur „eindeutig ja/nein“)
-function countSolutions(grid, level, limit = 2) {
-  const idx = grid.indexOf(0)
-  if (idx === -1) return 1
-  const row = Math.floor(idx / level.size)
-  const col = idx % level.size
-  let count = 0
-  for (let n = 1; n <= level.size && count < limit; n++) {
-    if (canPlace(grid, level, row, col, n)) {
-      grid[idx] = n
-      count += countSolutions(grid, level, limit - count)
-      grid[idx] = 0
-    }
+// Lässt sich das Rätsel nur mit den erlaubten Denkschritten vollständig lösen?
+export function solvable(puzzle, steps) {
+  const grid = [...puzzle]
+  const cand = grid.map((v, i) =>
+    v ? 0 : peersOf[i].reduce((mask, j) => mask & ~(1 << grid[j]), ALL),
+  )
+  let open = grid.filter((v) => !v).length
+
+  const place = (i, bit) => {
+    grid[i] = Math.log2(bit)
+    cand[i] = 0
+    for (const j of peersOf[i]) cand[j] &= ~bit
+    open--
   }
-  return count
+  const placeInGroups = (list) => {
+    let found = false
+    for (const group of list) {
+      for (let n = 1; n <= 9; n++) {
+        const spots = group.filter((i) => cand[i] & (1 << n))
+        if (spots.length === 1) {
+          place(spots[0], 1 << n)
+          found = true
+        }
+      }
+    }
+    return found
+  }
+  const placeSingles = () => {
+    let found = false
+    for (let i = 0; i < 81; i++) {
+      if (cand[i] && (cand[i] & (cand[i] - 1)) === 0) {
+        place(i, cand[i])
+        found = true
+      }
+    }
+    return found
+  }
+
+  while (open > 0) {
+    if (steps.includes('box') && placeInGroups(boxes)) continue
+    if (steps.includes('line') && placeInGroups(lines)) continue
+    if (steps.includes('cell') && placeSingles()) continue
+    return false
+  }
+  return true
 }
 
 export function generate(level) {
-  const solution = new Array(level.size * level.size).fill(0)
-  fill(solution, level)
+  let best = null
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const solution = new Array(81).fill(0)
+    fill(solution)
 
-  const puzzle = [...solution]
-  let removed = 0
-  for (const idx of shuffle(puzzle.map((_, i) => i))) {
-    if (removed >= level.holes) break
-    const backup = puzzle[idx]
-    puzzle[idx] = 0
-    if (countSolutions([...puzzle], level) === 1) {
-      removed++
-    } else {
-      puzzle[idx] = backup
+    const puzzle = [...solution]
+    let removed = 0
+    for (const idx of shuffle(range)) {
+      if (removed >= level.holes) break
+      puzzle[idx] = 0
+      if (solvable(puzzle, level.steps)) removed++
+      else puzzle[idx] = solution[idx]
     }
+    const hardEnough = !level.easier || !solvable(puzzle, level.easier)
+    if (removed >= level.holes && hardEnough) return { puzzle, solution }
+    if (!best || removed > best.removed) best = { puzzle, solution, removed }
   }
-  return { puzzle, solution }
+  return { puzzle: best.puzzle, solution: best.solution }
 }
