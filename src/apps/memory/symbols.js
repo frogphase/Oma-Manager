@@ -18,6 +18,6 @@ export const symbols = [
 
 export const levels = [
   { pairs: 6, label: 'Leicht', hint: '12 Karten', cols: 4, colsWide: 6 },
-  { pairs: 8, label: 'Mittel', hint: '16 Karten', cols: 4, colsWide: 8 },
-  { pairs: 12, label: 'Schwer', hint: '24 Karten', cols: 6, colsWide: 8 },
+  { pairs: 9, label: 'Mittel', hint: '18 Karten', cols: 6, colsWide: 6 },
+  { pairs: 12, label: 'Schwer', hint: '24 Karten', cols: 8, colsWide: 8 },
 ]

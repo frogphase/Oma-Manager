@@ -1,14 +1,15 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 import { symbols, levels } from './symbols.js'
 
-// Wie lange zwei falsche Karten offen bleiben – bewusst großzügig
+// Wie lange zwei falsche Karten offen bleiben – bewusst großzügig.
+// Wer schneller weitermachen will, klickt einfach die nächste Karte an.
 const MISMATCH_DELAY_MS = 1800
 
 const level = ref(null)
 const cards = ref([])
 const openCards = ref([])
-const busy = ref(false)
+let coverTimer = null
 
 const finished = computed(
   () => cards.value.length > 0 && cards.value.every((c) => c.matched),
@@ -44,17 +45,28 @@ function start(chosen) {
       { id: `${i}b`, ...s, open: false, matched: false },
     ]),
   )
+  clearTimeout(coverTimer)
   openCards.value = []
-  busy.value = false
 }
 
 function backToLevels() {
+  clearTimeout(coverTimer)
   level.value = null
   cards.value = []
 }
 
+// Zwei falsche Karten wieder zudecken
+function coverMismatch() {
+  clearTimeout(coverTimer)
+  openCards.value.forEach((c) => (c.open = false))
+  openCards.value = []
+}
+
 function flip(card) {
-  if (busy.value || card.open || card.matched) return
+  if (card.open || card.matched) return
+  // Liegen noch zwei falsche Karten offen, deckt der nächste Klick sie sofort zu
+  if (openCards.value.length === 2) coverMismatch()
+
   card.open = true
   openCards.value.push(card)
 
@@ -65,14 +77,11 @@ function flip(card) {
     a.matched = b.matched = true
     openCards.value = []
   } else {
-    busy.value = true
-    setTimeout(() => {
-      a.open = b.open = false
-      openCards.value = []
-      busy.value = false
-    }, MISMATCH_DELAY_MS)
+    coverTimer = setTimeout(coverMismatch, MISMATCH_DELAY_MS)
   }
 }
+
+onUnmounted(() => clearTimeout(coverTimer))
 </script>
 
 <template>
@@ -247,7 +256,7 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 }
 
 /* Niedriges Fenster (hohe Anzeigenskalierung): Text und Knöpfe neben das Spielfeld */
-@media (max-height: 760px) and (min-width: 640px) {
+@media (max-height: 760px) and (min-width: 860px) {
   .game {
     --gap: 10px;
     min-height: var(--min-board);
