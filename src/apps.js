@@ -24,4 +24,12 @@ export const apps = [
     component: () => import('./apps/klicker/KlickerGame.vue'),
     hidden: true,
   },
+  {
+    id: 'nachschlagen',
+    title: 'Nachschlagen',
+    icon: '📖',
+    description: 'Wissen aus Wikipedia, groß und einfach',
+    component: () => import('./apps/nachschlagen/Nachschlagen.vue'),
+    hidden: true, // noch im Test
+  },
 ]
