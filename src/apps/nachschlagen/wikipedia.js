@@ -152,8 +152,15 @@ function stripFormulas(text) {
   return result
 }
 
+const IPA = /\[[^\]]*[ˈˌːəɪʊɛɔʁʃʒŋɐøœʏχ̯̩][^\]]*\]/
+
 function clean(line) {
   return line
+    // Lautschrift: in Klammern samt Beiwort wie „deutsch“ weglassen, sonst nur sie selbst
+    .replace(/\([^()]*\)/g, (group) =>
+      IPA.test(group) ? `(${group.slice(1, -1).split(/[,;]/).filter((part) => !IPA.test(part)).join(',').trim()})` : group,
+    )
+    .replace(new RegExp(`\\s*${IPA.source}`, 'g'), '')
     .replace(/\(\s*[,;]\s*/g, '(')
     .replace(/\(\s*\)/g, '') // leere Klammern, wo im Original Lautschrift steht
     .replace(/ {2,}/g, ' ')
