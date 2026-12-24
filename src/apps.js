@@ -1,5 +1,6 @@
 // Zentrale Liste aller Anwendungen im Oma-Manager.
 // Neue App hinzufügen: Eintrag hier ergänzen + Komponente unter src/apps/<name>/ anlegen.
+// hidden: true blendet die Kachel auf der Startseite aus, die App bleibt per Adresse erreichbar.
 export const apps = [
   {
     id: 'memory',
@@ -21,5 +22,6 @@ export const apps = [
     icon: '⭐',
     description: 'Klicken, Punkte sammeln, Helfer kaufen',
     component: () => import('./apps/klicker/KlickerGame.vue'),
+    hidden: true,
   },
 ]

@@ -1,11 +1,13 @@
 <script setup>
 import { apps } from '../apps.js'
+
+const visibleApps = apps.filter((app) => !app.hidden)
 </script>
 
 <template>
   <p class="welcome">Schön, dass du da bist! Was möchtest du machen?</p>
   <div class="app-grid">
-    <RouterLink v-for="app in apps" :key="app.id" :to="`/${app.id}`" class="app-tile">
+    <RouterLink v-for="app in visibleApps" :key="app.id" :to="`/${app.id}`" class="app-tile">
       <span class="app-icon" aria-hidden="true">{{ app.icon }}</span>
       <span class="app-title">{{ app.title }}</span>
       <span class="app-desc">{{ app.description }}</span>

@@ -25,7 +25,19 @@ body {
 #app {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 1.5rem 2rem 3rem;
+  padding: 1.5rem 2rem;
+  /* Mindestens fensterhoch: Spiele füllen den Platz, der unter der Kopfzeile bleibt */
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .topbar {
@@ -67,6 +79,15 @@ body {
 .big-button.primary:hover,
 .big-button.primary:focus-visible {
   background: #245a40;
+}
+
+/* Niedriges Fenster (hohe Anzeigenskalierung in Windows oder Browser-Zoom):
+   Kopfzeile verkleinern, damit mehr Platz für den Inhalt bleibt */
+@media (max-height: 760px) {
+  #app { padding: 0.6rem 1rem; }
+  .topbar { min-height: 0; margin-bottom: 0.6rem; }
+  .topbar h1 { font-size: 2rem; line-height: 1.2; }
+  .topbar .back { font-size: 1.1rem; padding: 0.25rem 1rem; }
 }
 
 :focus-visible {

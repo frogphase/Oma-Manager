@@ -118,29 +118,31 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   <section v-else class="game">
     <div class="status" aria-live="polite">
       <template v-if="finished">🎉 Wunderbar! Das Rätsel ist gelöst!</template>
-      <template v-else>Feld anklicken, dann rechts eine Zahl wählen</template>
+      <template v-else>Feld anklicken, dann Zahl wählen</template>
     </div>
 
     <div class="layout">
-      <div class="board" :class="`size-${size}`" :style="{ '--size': size }">
-        <button
-          v-for="(cell, i) in cells"
-          :key="i"
-          class="cell"
-          :class="{
-            given: cell.given,
-            selected: selected === i,
-            related: isRelated(i),
-            same: isSameNumber(i),
-            wrong: isWrong(cell),
-            done: finished,
-            ...borderClass(i),
-          }"
-          :aria-label="`Zeile ${rowOf(i) + 1}, Spalte ${colOf(i) + 1}: ${cell.value || 'leer'}`"
-          @click="selected = i"
-        >
-          {{ cell.value || '' }}
-        </button>
+      <div class="board-area">
+        <div class="board" :class="`size-${size}`" :style="{ '--size': size }">
+          <button
+            v-for="(cell, i) in cells"
+            :key="i"
+            class="cell"
+            :class="{
+              given: cell.given,
+              selected: selected === i,
+              related: isRelated(i),
+              same: isSameNumber(i),
+              wrong: isWrong(cell),
+              done: finished,
+              ...borderClass(i),
+            }"
+            :aria-label="`Zeile ${rowOf(i) + 1}, Spalte ${colOf(i) + 1}: ${cell.value || 'leer'}`"
+            @click="selected = i"
+          >
+            {{ cell.value || '' }}
+          </button>
+        </div>
       </div>
 
       <div class="controls">
@@ -149,16 +151,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             {{ n }}
           </button>
         </div>
-        <button class="big-button" :disabled="finished" @click="enter(0)">⌫ Zahl löschen</button>
-        <button class="big-button" :disabled="finished" @click="hint">💡 Tipp</button>
-        <button
-          class="big-button"
-          :class="{ active: showErrors }"
-          :disabled="finished"
-          @click="showErrors = !showErrors"
-        >
-          {{ showErrors ? '✔ Fehler sichtbar' : '🔍 Fehler zeigen' }}
-        </button>
+        <div class="tools">
+          <button class="big-button" :disabled="finished" @click="enter(0)">⌫ Zahl löschen</button>
+          <button class="big-button" :disabled="finished" @click="hint">💡 Tipp</button>
+          <button
+            class="big-button"
+            :class="{ active: showErrors }"
+            :disabled="finished"
+            @click="showErrors = !showErrors"
+          >
+            {{ showErrors ? '✔ Fehler sichtbar' : '🔍 Fehler zeigen' }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -202,17 +206,33 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   min-height: 2.3rem;
 }
 
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
 .layout {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 2rem;
+}
+
+/* Die Brettfläche bekommt den freien Platz, die Brettgröße (--board) wird daraus
+   berechnet (cqw/cqh). So passt es bei jeder Fenstergröße und Anzeigenskalierung. */
+.board-area {
+  flex: 0 1 640px;
+  min-width: 0;
+  min-height: 280px;
+  container-type: size;
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  gap: 2rem;
-  flex-wrap: wrap;
 }
-
-/* Brett passt sich der Bildschirmhöhe an */
 .board {
-  --board: min(calc(100vh - 330px), 640px, 92vw);
+  /* nie höher als das Fenster, damit das Brett immer ganz zu sehen ist */
+  --board: min(100cqw, 100cqh, 640px, max(280px, 100vh - 1.5rem));
+  flex: none;
   width: var(--board);
   height: var(--board);
   display: grid;
@@ -252,6 +272,11 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   gap: 0.6rem;
   width: 260px;
 }
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
 .numpad {
   display: grid;
   grid-template-columns: repeat(var(--pad-cols), 1fr);
@@ -281,5 +306,72 @@ button:disabled { opacity: 0.45; cursor: default; }
   justify-content: center;
   gap: 1rem;
   margin-top: 1.5rem;
+}
+
+/* Hohes, schmales Fenster: Zahlentasten unter das Brett */
+@media (min-height: 761px) and (max-width: 700px) {
+  .layout { flex-direction: column; align-items: center; justify-content: flex-start; }
+  .board-area { flex: none; width: 100%; max-width: 640px; aspect-ratio: 1; }
+}
+
+/* Niedriges Fenster (hohe Anzeigenskalierung): Brett links über die volle Höhe,
+   Zahlen und Knöpfe rechts daneben */
+@media (max-height: 760px) {
+  .game {
+    display: grid;
+    min-height: 280px;
+    grid-template-columns: 1fr auto 11rem;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'board status status'
+      'board numpad tools'
+      'board numpad actions';
+    column-gap: 1rem;
+  }
+  .layout,
+  .controls { display: contents; }
+  .board-area { grid-area: board; min-height: 0; }
+  .status {
+    grid-area: status;
+    /* Breite geben die Tasten vor, nicht der Text */
+    width: 0;
+    min-width: 100%;
+    font-size: 1.1rem;
+    line-height: 1.3;
+    min-height: 0;
+    margin-bottom: 0.5rem;
+  }
+  .numpad { grid-area: numpad; width: 11rem; margin: 0; align-self: start; }
+  .num { height: clamp(3rem, calc((100vh - 9rem) / 4), 5rem); }
+  .tools { grid-area: tools; gap: 0.4rem; }
+  .actions {
+    grid-area: actions;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0.4rem;
+    margin-top: 0.4rem;
+  }
+  .tools .big-button,
+  .actions .big-button {
+    font-size: 1.05rem;
+    text-align: left;
+    padding: 0.2rem 0.8rem;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+}
+/* … und dabei auch schmal: Knöpfe unter die Zahlen */
+@media (max-height: 760px) and (max-width: 859px) {
+  .game {
+    grid-template-columns: 1fr 11rem;
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas:
+      'board status'
+      'board numpad'
+      'board tools'
+      'board actions';
+  }
+  .tools { margin-top: 0.6rem; }
 }
 </style>

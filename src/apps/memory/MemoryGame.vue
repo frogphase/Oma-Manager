@@ -14,7 +14,17 @@ const finished = computed(
   () => cards.value.length > 0 && cards.value.every((c) => c.matched),
 )
 const foundPairs = computed(() => cards.value.filter((c) => c.matched).length / 2)
-const rows = computed(() => (level.value ? (level.value.pairs * 2) / level.value.cols : 1))
+// Zwei Anordnungen: normal und breit (für niedrige Fenster), umgeschaltet wird im CSS
+const layout = computed(() => {
+  if (!level.value) return {}
+  const { pairs, cols, colsWide } = level.value
+  return {
+    '--cols-normal': cols,
+    '--rows-normal': (pairs * 2) / cols,
+    '--cols-wide': colsWide,
+    '--rows-wide': (pairs * 2) / colsWide,
+  }
+})
 
 function shuffle(list) {
   const a = [...list]
@@ -79,29 +89,28 @@ function flip(card) {
   </section>
 
   <!-- Spielfeld -->
-  <section v-else class="game">
+  <section v-else class="game" :style="layout">
     <div class="status" aria-live="polite">
       <template v-if="finished">🎉 Wunderbar! Du hast alle Paare gefunden!</template>
       <template v-else>Gefunden: {{ foundPairs }} von {{ level.pairs }} Paaren</template>
     </div>
 
-    <div
-      class="board"
-      :style="{ '--cols': level.cols, '--rows': rows }"
-    >
-      <button
-        v-for="card in cards"
-        :key="card.id"
-        class="card"
-        :class="{ open: card.open || card.matched, matched: card.matched }"
-        :aria-label="card.open || card.matched ? card.name : 'Verdeckte Karte'"
-        @click="flip(card)"
-      >
-        <span class="card-inner">
-          <span class="card-face card-back" aria-hidden="true">?</span>
-          <span class="card-face card-front" aria-hidden="true">{{ card.emoji }}</span>
-        </span>
-      </button>
+    <div class="board-area">
+      <div class="board">
+        <button
+          v-for="card in cards"
+          :key="card.id"
+          class="card"
+          :class="{ open: card.open || card.matched, matched: card.matched }"
+          :aria-label="card.open || card.matched ? card.name : 'Verdeckte Karte'"
+          @click="flip(card)"
+        >
+          <span class="card-inner">
+            <span class="card-face card-back" aria-hidden="true">?</span>
+            <span class="card-face card-front" aria-hidden="true">{{ card.emoji }}</span>
+          </span>
+        </button>
+      </div>
     </div>
 
     <div class="actions">
@@ -147,23 +156,48 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   min-height: 2.4rem;
 }
 
-/* Spielfeld passt sich der Bildschirmhöhe an, damit nichts gescrollt werden muss */
-.board {
+.game {
+  --cols: var(--cols-normal);
+  --rows: var(--rows-normal);
+  --gap: 14px;
+  /* Kleinste Kartengröße – darunter wird lieber gescrollt */
+  --min-board: calc(var(--rows) * (64px + var(--gap)));
+  flex: 1;
   display: grid;
-  grid-template-columns: repeat(var(--cols), 1fr);
-  gap: 14px;
-  margin: 0 auto;
-  width: min(100%, calc((100vh - 340px) * var(--cols) / var(--rows)));
+  grid-template-rows: auto minmax(var(--min-board), 1fr) auto;
+}
+
+/* Die Spielfläche bekommt den freien Platz, die Kartengröße (--card) wird daraus
+   berechnet (cqw/cqh). So passt es bei jeder Fenstergröße und Anzeigenskalierung. */
+.board-area {
+  container-type: size;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.board {
+  --card: max(
+    40px,
+    min(
+      (100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols),
+      /* 4px Luft für den Kartenschatten */
+      (100cqh - 4px - (var(--rows) - 1) * var(--gap)) / var(--rows)
+    )
+  );
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--card));
+  grid-auto-rows: var(--card);
+  gap: var(--gap);
 }
 
 .card {
-  aspect-ratio: 1;
   padding: 0;
   border: none;
   background: none;
   cursor: pointer;
   perspective: 800px;
   font-family: inherit;
+  line-height: 1;
 }
 .card-inner {
   position: relative;
@@ -188,7 +222,7 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 .card-back {
   background: var(--card-back);
   color: rgba(255, 255, 255, 0.85);
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: calc(var(--card) * 0.5);
   font-weight: 700;
   box-shadow: 0 4px 0 #2a5640;
 }
@@ -196,7 +230,7 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 .card-front {
   background: var(--card);
   border-color: var(--border);
-  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-size: calc(var(--card) * 0.6);
   transform: rotateY(180deg);
 }
 .card.matched .card-front {
@@ -210,5 +244,31 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
   justify-content: center;
   gap: 1rem;
   margin-top: 1.5rem;
+}
+
+/* Niedriges Fenster (hohe Anzeigenskalierung): Text und Knöpfe neben das Spielfeld */
+@media (max-height: 760px) and (min-width: 640px) {
+  .game {
+    --gap: 10px;
+    min-height: var(--min-board);
+    grid-template-columns: 1fr 12rem;
+    grid-template-rows: auto 1fr;
+    column-gap: 1.2rem;
+  }
+  .board-area { grid-row: 1 / 3; }
+  .status { grid-column: 2; font-size: 1.3rem; line-height: 1.3; min-height: 0; }
+  .actions {
+    grid-column: 2;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0.6rem;
+    margin-top: 0;
+  }
+  .actions .big-button { font-size: 1.1rem; padding: 0.5rem 0.4rem; }
+}
+/* … und die Karten in weniger, dafür längeren Reihen */
+@media (max-height: 600px) and (min-width: 860px) {
+  .game { --cols: var(--cols-wide); --rows: var(--rows-wide); }
 }
 </style>

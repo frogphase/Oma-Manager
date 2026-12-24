@@ -10,14 +10,14 @@ Eine Sammlung kleiner, seniorenfreundlicher Anwendungen für Oma – gebündelt 
 |-----|--------------|--------|
 | 🃏 Memory | Paare finden, große Karten, kein Zeitdruck, keine Punkte | ✅ v0.1 |
 | 🔢 Sudoku | 4×4, 6×6 oder 9×9 · große Zahlentasten · Tipp-Knopf · Fehler nur auf Wunsch | ✅ v0.1 |
-| ⭐ Klicker | Großer Knopf zum Punkte-Sammeln · Helfer kaufen, die von allein klicken · Spielstand bleibt gespeichert | ✅ v0.1 |
+| ⭐ Klicker | Großer Knopf zum Punkte-Sammeln · Helfer kaufen, die von allein klicken · Spielstand bleibt gespeichert | 💤 ausgeblendet (`hidden: true` in `src/apps.js`) |
 
 ## Gestaltungsprinzipien
 
 - **Groß & klar:** große Schrift, große Klickflächen, hoher Kontrast
 - **Kein Stress:** keine Timer, keine Punkte, keine Fehlermeldungen
 - **Ein Klick zurück:** von jeder App führt ein großer Button zur Übersicht
-- Ziel-Gerät: PC/Laptop
+- Ziel-Gerät: PC/Laptop, auch mit hoher Anzeigenskalierung (geprüft bis 200 % bei Full HD)
 
 ## Entwicklung
 
