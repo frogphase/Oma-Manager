@@ -16,6 +16,13 @@ const finished = computed(
 const gameOver = computed(() => mistakes.value >= MAX_MISTAKES)
 const locked = computed(() => finished.value || gameOver.value)
 
+// Zahlen, die schon neunmal richtig im Gitter stehen
+const doneNumbers = computed(() => {
+  const count = new Array(10).fill(0)
+  for (const c of cells.value) if (c.value === c.solution) count[c.value]++
+  return count.map((n) => n === 9)
+})
+
 const message = computed(() => {
   if (finished.value) return '🎉 Wunderbar! Rätsel gelöst!'
   if (gameOver.value) return 'Das Spiel ist vorbei'
@@ -83,7 +90,7 @@ function enter(n) {
   if (i === null || locked.value) return
   const cell = cells.value[i]
   // Gleiche Zahl nochmal (z. B. Doppelklick) zählt nicht als neuer Fehler
-  if (cell.given || cell.value === n) return
+  if (cell.given || cell.value === n || doneNumbers.value[n]) return
   cell.value = n
   checking.value = false
   if (isConflict(i)) mistakes.value++
@@ -179,7 +186,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
       <div class="controls">
         <div class="numpad">
-          <button v-for="n in 9" :key="n" class="num" :disabled="locked" @click="enter(n)">
+          <button
+            v-for="n in 9"
+            :key="n"
+            class="num"
+            :class="{ complete: doneNumbers[n] }"
+            :disabled="locked || doneNumbers[n]"
+            :aria-label="doneNumbers[n] ? `${n}, fertig` : `${n}`"
+            @click="enter(n)"
+          >
             {{ n }}
           </button>
         </div>
@@ -358,6 +373,24 @@ h2 { font-size: 2.4rem; margin: 0 0 0.5rem; }
 .controls .big-button { font-size: 1.2rem; text-align: left; padding: 0.6rem 1.2rem; }
 button:disabled { cursor: default; }
 .controls button:disabled { opacity: 0.45; }
+/* Fertige Zahl: grau mit Häkchen */
+.controls .num.complete {
+  position: relative;
+  opacity: 1;
+  color: #a79c90;
+  background: #e9e2d7;
+  border-color: #d3c8b8;
+  box-shadow: none;
+}
+.num.complete::after {
+  content: '✓';
+  position: absolute;
+  top: 0.12rem;
+  right: 0.15rem;
+  font-size: 0.85rem;
+  line-height: 1;
+  color: var(--accent);
+}
 
 .actions {
   display: flex;
