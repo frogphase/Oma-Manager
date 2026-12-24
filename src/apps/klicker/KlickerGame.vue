@@ -1,242 +1,173 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { upgrades, priceOf } from './upgrades.js'
+import { ref, computed } from 'vue'
+import { useKlicker } from './useKlicker.js'
+import { seedsReady, skillStatus } from './engine.js'
+import { skills } from './skills.js'
+import { seasonOf } from './garden.js'
+import GardenPanel from './GardenPanel.vue'
+import HelperShop from './HelperShop.vue'
+import SkillTree from './SkillTree.vue'
+import AchievementList from './AchievementList.vue'
+import SeasonPanel from './SeasonPanel.vue'
 
-const STORAGE_KEY = 'oma-manager.klicker'
+const game = useKlicker()
+const { state, butterfly, toasts } = game
 
-const points = ref(0)
-const owned = ref(Object.fromEntries(upgrades.map((u) => [u.id, 0])))
-const pressed = ref(false)
+const tab = ref('helfer')
+const season = computed(() => seasonOf(state.season))
+const readySkills = computed(() => skills.filter((s) => skillStatus(state, s) === 'ready').length)
 
-// Wie viele Punkte gibt ein Klick, wie viele kommen pro Sekunde von allein?
-const perClick = computed(
-  () => 1 + upgrades.reduce((sum, u) => sum + (u.perClick ?? 0) * owned.value[u.id], 0),
-)
-const perSecond = computed(() =>
-  upgrades.reduce((sum, u) => sum + (u.perSecond ?? 0) * owned.value[u.id], 0),
-)
+// Punkt am Reiter: hier gibt es gerade etwas zu tun
+const tabs = computed(() => [
+  { id: 'helfer', icon: '🧤', name: 'Helfer' },
+  { id: 'koennen', icon: '🌳', name: 'Können', hint: readySkills.value > 0 ? 'Du kannst etwas lernen' : '' },
+  { id: 'erfolge', icon: '🏆', name: 'Erfolge' },
+  { id: 'jahreszeit', icon: season.value.icon, name: 'Jahreszeit', hint: seedsReady(state) > 0 ? 'Eine neue Jahreszeit ist möglich' : '' },
+])
 
-const shownPoints = computed(() => Math.floor(points.value).toLocaleString('de-DE'))
-const format = (n) => Math.floor(n).toLocaleString('de-DE')
-
-function click() {
-  points.value += perClick.value
-  pressed.value = true
-  setTimeout(() => (pressed.value = false), 120)
+function changeSeason() {
+  game.nextSeason()
+  tab.value = 'helfer'
 }
-
-function price(u) {
-  return priceOf(u, owned.value[u.id])
-}
-
-function canBuy(u) {
-  return points.value >= price(u)
-}
-
-function buy(u) {
-  if (!canBuy(u)) return
-  points.value -= price(u)
-  owned.value[u.id]++
-  save()
-}
-
 function reset() {
-  if (!confirm('Wirklich ganz von vorne anfangen? Alle Punkte und Helfer sind dann weg.')) return
-  points.value = 0
-  for (const u of upgrades) owned.value[u.id] = 0
-  save()
+  game.reset()
+  tab.value = 'helfer'
 }
-
-// Spielstand im Browser merken, damit nichts verloren geht
-function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ points: points.value, owned: owned.value }))
-  } catch {
-    /* Speichern nicht möglich – Spiel läuft trotzdem */
-  }
-}
-
-function load() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (!data) return
-    points.value = Number(data.points) || 0
-    for (const u of upgrades) owned.value[u.id] = Number(data.owned?.[u.id]) || 0
-  } catch {
-    /* kaputter Spielstand – einfach neu anfangen */
-  }
-}
-
-let tickTimer
-let saveTimer
-let lastTick
-
-function tick() {
-  const now = Date.now()
-  points.value += (perSecond.value * (now - lastTick)) / 1000
-  lastTick = now
-}
-
-onMounted(() => {
-  load()
-  lastTick = Date.now()
-  tickTimer = setInterval(tick, 100)
-  saveTimer = setInterval(save, 5000)
-  window.addEventListener('beforeunload', save)
-})
-
-onUnmounted(() => {
-  clearInterval(tickTimer)
-  clearInterval(saveTimer)
-  window.removeEventListener('beforeunload', save)
-  save()
-})
 </script>
 
 <template>
-  <div class="klicker">
-    <section class="play">
-      <h2>Klicker</h2>
-      <p class="points" aria-live="polite">
-        <span class="points-number">{{ shownPoints }}</span>
-        <span class="points-label">Punkte</span>
-      </p>
-      <p class="rates">
-        {{ format(perClick) }} pro Klick
-        <template v-if="perSecond > 0"> · {{ format(perSecond) }} pro Sekunde von allein</template>
-      </p>
+  <div class="klicker" :class="season.id">
+    <GardenPanel
+      class="garden"
+      :state="state"
+      :butterfly="butterfly"
+      :click="game.click"
+      @butterfly="game.catchButterfly"
+    />
 
-      <button class="click-button" :class="{ pressed }" @click="click">
-        <span aria-hidden="true">⭐</span>
-        <span class="click-text">Klick mich!</span>
+    <section class="side">
+      <div class="tabs" role="tablist">
+        <button
+          v-for="t in tabs"
+          :key="t.id"
+          class="tab"
+          role="tab"
+          :aria-selected="tab === t.id"
+          :title="t.hint"
+          @click="tab = t.id"
+        >
+          <span class="tab-icon" aria-hidden="true">{{ t.icon }}</span>
+          {{ t.name }}
+          <span v-if="t.hint" class="dot"><span class="sr-only">{{ t.hint }}</span></span>
+        </button>
+      </div>
+
+      <HelperShop v-if="tab === 'helfer'" :state="state" @buy="game.buy" />
+      <SkillTree v-else-if="tab === 'koennen'" :state="state" @learn="game.learn" @unlearn="game.unlearnAll" />
+      <AchievementList v-else-if="tab === 'erfolge'" :state="state" />
+      <SeasonPanel v-else :state="state" @next="changeSeason" @reset="reset" />
+    </section>
+
+    <TransitionGroup tag="div" name="toast" class="toasts" aria-live="polite">
+      <button v-for="t in toasts" :key="t.id" class="toast" title="Schließen" @click="game.dismiss(t.id)">
+        <span class="toast-icon" aria-hidden="true">{{ t.icon }}</span>
+        <span><strong>{{ t.title }}</strong><br />{{ t.text }}</span>
       </button>
-    </section>
-
-    <section class="shop">
-      <h3>Helfer kaufen</h3>
-      <ul class="upgrade-list">
-        <li v-for="u in upgrades" :key="u.id">
-          <button class="upgrade" :disabled="!canBuy(u)" @click="buy(u)">
-            <span class="upgrade-icon" aria-hidden="true">{{ u.icon }}</span>
-            <span class="upgrade-info">
-              <span class="upgrade-name">
-                {{ u.name }}
-                <span v-if="owned[u.id]" class="upgrade-owned">× {{ owned[u.id] }}</span>
-              </span>
-              <span class="upgrade-desc">{{ u.description }}</span>
-            </span>
-            <span class="upgrade-price">{{ format(price(u)) }}<small>Punkte</small></span>
-          </button>
-        </li>
-      </ul>
-      <button class="big-button reset" @click="reset">Von vorne anfangen</button>
-    </section>
+    </TransitionGroup>
   </div>
 </template>
 
 <style scoped>
 .klicker {
+  --season: #f3d9e4;
+  --season-light: #fdf3f7;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2.5rem;
+  grid-template-columns: minmax(300px, 5fr) 8fr;
+  gap: 1.5rem;
   align-items: start;
 }
-@media (max-width: 900px) {
-  .klicker { grid-template-columns: 1fr; }
-}
+.klicker.sommer { --season: #ffe08a; --season-light: #fffae6; }
+.klicker.herbst { --season: #f2c08e; --season-light: #fdf1e3; }
+.klicker.winter { --season: #bcd9ec; --season-light: #f0f7fc; }
 
-h2 { font-size: 2.4rem; margin: 0; }
-h3 { font-size: 2rem; margin: 0 0 1rem; }
+/* Der Garten bleibt sichtbar, wenn rechts gescrollt wird */
+.garden { position: sticky; top: 0.6rem; }
+.side { min-width: 0; }
 
-.play {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  margin-bottom: 1rem;
 }
-
-.points {
-  margin: 1rem 0 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-}
-.points-number { font-size: 4.5rem; font-weight: 800; color: var(--accent); }
-.points-label { font-size: 1.6rem; color: var(--muted); }
-
-.rates { font-size: 1.3rem; color: var(--muted); margin: 0.5rem 0 2rem; min-height: 2rem; }
-
-.click-button {
-  width: min(100%, 340px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 6px solid var(--accent);
-  background: var(--accent-light);
-  box-shadow: 0 10px 0 var(--card-back);
-  cursor: pointer;
-  font-family: inherit;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  font-size: 7rem;
-  line-height: 1;
-  transition: transform 0.08s, box-shadow 0.08s;
-  user-select: none;
-}
-.click-button:hover { background: #d3eadb; }
-.click-button.pressed,
-.click-button:active {
-  transform: translateY(8px) scale(0.97);
-  box-shadow: 0 2px 0 var(--card-back);
-}
-.click-text { font-size: 2rem; font-weight: 700; color: var(--accent); }
-
-.upgrade-list {
-  list-style: none;
-  margin: 0 0 1.5rem;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.upgrade {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem 1.2rem;
-  border: 3px solid var(--accent);
-  border-radius: 20px;
+.tab {
+  position: relative;
+  padding: 0.5rem 0.2rem;
+  border: 3px solid var(--border);
+  border-radius: 14px;
   background: var(--card);
   color: var(--text);
-  font-family: inherit;
-  text-align: left;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
-  box-shadow: 0 4px 0 var(--border);
 }
-.upgrade:hover:not(:disabled),
-.upgrade:focus-visible { background: var(--accent-light); }
-.upgrade:disabled {
-  cursor: default;
-  border-color: var(--border);
-  opacity: 0.55;
+.tab:hover { background: var(--accent-light); }
+.tab[aria-selected='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tab-icon { display: block; font-size: 1.6rem; }
+.dot {
+  position: absolute;
+  top: -0.45rem;
+  right: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: #e0a100;
+  border: 3px solid var(--bg);
 }
-.upgrade-icon { font-size: 3rem; line-height: 1; }
-.upgrade-info { flex: 1; display: flex; flex-direction: column; }
-.upgrade-name { font-size: 1.5rem; font-weight: 700; }
-.upgrade-owned { color: var(--accent); margin-left: 0.4rem; }
-.upgrade-desc { font-size: 1.15rem; color: var(--muted); }
-.upgrade-price {
-  font-size: 1.5rem;
-  font-weight: 700;
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 10;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.1;
+  gap: 0.5rem;
+  width: min(24rem, calc(100vw - 2rem));
 }
-.upgrade-price small { font-size: 1rem; font-weight: 400; color: var(--muted); }
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 0.9rem;
+  border: 3px solid #e0a100;
+  border-radius: 16px;
+  background: #fffaf0;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(60, 40, 10, 0.2);
+}
+.toast-icon { font-size: 2rem; line-height: 1; }
+.toast-enter-active,
+.toast-leave-active { transition: opacity 0.3s, transform 0.3s; }
+.toast-enter-from,
+.toast-leave-to { opacity: 0; transform: translateY(20px); }
 
-.reset { font-size: 1.1rem; border-color: var(--border); color: var(--muted); }
+@media (max-height: 760px) {
+  .klicker { gap: 1rem; }
+  .tabs { margin-bottom: 0.7rem; }
+  .tab { padding: 0.3rem 0.2rem; }
+  .tab-icon { display: none; }
+}
+@media (max-width: 800px) {
+  .klicker { grid-template-columns: 1fr; }
+  .garden { position: static; }
+}
 </style>
