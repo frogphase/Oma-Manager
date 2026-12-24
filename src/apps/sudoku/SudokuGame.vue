@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { levels, generate, peersOf, rowOf, colOf } from './generator.js'
+import Confetti from '../../components/Confetti.vue'
 
 const MAX_MISTAKES = 3
 
@@ -146,6 +147,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
   <!-- Spielfeld -->
   <section v-else class="game">
+    <Confetti v-if="finished" />
     <div class="status" aria-live="polite">
       <span>{{ message }}</span>
       <span class="mistakes" :class="{ some: mistakes > 0 }">Fehler: {{ mistakes }}/{{ MAX_MISTAKES }}</span>

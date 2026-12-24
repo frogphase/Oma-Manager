@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
 import { symbols, levels } from './symbols.js'
+import Confetti from '../../components/Confetti.vue'
 
 // Wie lange zwei falsche Karten offen bleiben – bewusst großzügig.
 // Wer schneller weitermachen will, klickt einfach die nächste Karte an.
@@ -99,6 +100,7 @@ onUnmounted(() => clearTimeout(coverTimer))
 
   <!-- Spielfeld -->
   <section v-else class="game" :style="layout">
+    <Confetti v-if="finished" />
     <div class="status" aria-live="polite">
       <template v-if="finished">🎉 Wunderbar! Du hast alle Paare gefunden!</template>
       <template v-else>Gefunden: {{ foundPairs }} von {{ level.pairs }} Paaren</template>
