@@ -8,7 +8,7 @@ const webSearch = (term) => `https://www.google.de/search?${new URLSearchParams(
 </script>
 
 <template>
-  <SearchPage label="Welches Gedicht oder Lied suchst du?" placeholder="zum Beispiel: Die Bürgschaft" :source="source">
+  <SearchPage label="Welches Gedicht oder Lied suchst du?" :source="source">
     <template #start>
       <p class="tip">Du kannst den Titel, den Dichter oder ein paar Worte aus dem Text eingeben.</p>
     </template>

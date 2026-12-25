@@ -9,7 +9,7 @@ const imageFiles = (hits) => hits.filter((h) => h.image && h.file).map((h) => h.
 </script>
 
 <template>
-  <SearchPage label="Was möchtest du nachschlagen?" placeholder="zum Beispiel: Igel" :source="source">
+  <SearchPage label="Was möchtest du nachschlagen?" :source="source">
     <template #reader="{ item, open }">
       <ArticleView :key="item.title" :article="item" @open="open" />
     </template>

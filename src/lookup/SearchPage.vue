@@ -6,7 +6,6 @@ import { useRoute, useRouter } from 'vue-router'
 
 const props = defineProps({
   label: { type: String, required: true },
-  placeholder: { type: String, required: true },
   // suggest(text, signal), search(text, signal) → { hits, more }, load(key, signal) → Inhalt oder null
   source: { type: Object, required: true },
 })
@@ -166,7 +165,6 @@ onUnmounted(() => {
             ref="input"
             v-model="term"
             type="text"
-            :placeholder="placeholder"
             autocomplete="off"
             enterkeyhint="search"
             maxlength="200"
@@ -226,7 +224,6 @@ label { display: block; margin-bottom: 0.6rem; font-size: 1.7rem; font-weight: 7
   font: inherit;
   font-size: 1.6rem;
 }
-.search input::placeholder { color: #85776b; }
 
 .hint { margin: 1.2rem 0 0.6rem; font-size: 1.2rem; color: var(--muted); }
 .hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
