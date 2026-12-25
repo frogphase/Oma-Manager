@@ -87,7 +87,10 @@ function usualLength(stanzas) {
 export function joinPages(pages) {
   const parts = pages.map((lines) => ({ stanzas: toStanzas(lines), indented: startsIndented(lines), gap: !lines[0]?.trim() && !lines[1]?.trim() && lines.length > 2 }))
     .filter((p) => p.stanzas.length)
-  const usual = usualLength(parts.flatMap((p) => (p.stanzas.length > 2 ? p.stanzas.slice(1, -1) : [])))
+  const inner = usualLength(parts.flatMap((p) => (p.stanzas.length > 2 ? p.stanzas.slice(1, -1) : [])))
+  // Steht irgendwo ein viel längeres Stück ohne Leerzeile, sind die Strophen doch nicht gleich
+  // lang („Das Lied von der Glocke“: kurze Meistersprüche, dazwischen lange Betrachtungen)
+  const usual = parts.some((p) => p.stanzas.some((s) => s.length > inner * 1.5)) ? 0 : inner
   const result = []
   for (const part of parts) {
     const last = result.at(-1)
@@ -130,6 +133,17 @@ function placeInTable(el) {
   return { table, column, label: head ? headingOf(head) : '' }
 }
 
+// Leerzeile zwischen diesem Versblock und dem vorigen: Dort endet eine Strophe.
+function gapBefore(el) {
+  for (let n = el.previousSibling; n; n = n.previousSibling) {
+    if (n.nodeName === 'BR') return true
+    if (n.nodeType !== 1) continue
+    if (n.matches('.poem') || n.querySelector('.poem')) return false
+    if (n.nodeName === 'P' && !n.textContent.trim() && n.querySelector('br')) return true
+  }
+  return false
+}
+
 // Alle Versblöcke der Seite in Reihenfolge, jeweils mit der Überschrift darüber
 export function collectPoems(root) {
   const poems = []
@@ -140,7 +154,7 @@ export function collectPoems(root) {
     if (/^H\d$/.test(el.nodeName)) {
       heading = headingOf(el)
       section++
-    } else poems.push({ heading, section, ...placeInTable(el), lines: toLines(el, false) })
+    } else poems.push({ heading, section, ...placeInTable(el), lines: [...(gapBefore(el) ? ['', ''] : []), ...toLines(el, false)] })
   }
   return poems
 }
