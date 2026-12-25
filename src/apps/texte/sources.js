@@ -159,6 +159,16 @@ export async function search(text, signal) {
     ])
     hits = [...hits, ...sourceHits(alike), ...mix(sourceHits(s), songHits(w))]
   }
+  const words = term.split(' ').filter((w) => w.length > 3)
+  if (!hits.length && words.length > 1) {
+    // Ein Wort zu viel oder falsch erinnert: Treffer mit möglichst vielen der Wörter
+    const some = `(${words.join(' OR ')})`
+    const [s, w] = await Promise.all([
+      findSource(`${some} ${IN_WIKISOURCE}`, 0, signal),
+      findSongs(`${some} ${IN_WIKIPEDIA}`, 0, signal),
+    ])
+    hits = mix(sourceHits(s), songHits(w))
+  }
   return { hits: rank(unique(hits), term), more: first.open ? nextPage(PAGE_SIZE) : null }
 }
 
@@ -208,6 +218,7 @@ export function readSource(html, name) {
     const stanzas = dropTitle(collectLoose(root), [title, name])
     if (stanzas.length) parts = [{ heading: '', stanzas }]
   }
+  parts = dropSignature(parts, author)
   return {
     source: 'Wikisource',
     title,
@@ -220,6 +231,16 @@ export function readSource(html, name) {
     history: historyUrl('de.wikisource.org', name),
     article: null,
   }
+}
+
+// „Schiller.“ unter dem Gedicht weglassen, der Name steht schon oben
+function dropSignature(parts, author) {
+  const last = parts.at(-1)
+  const end = last?.stanzas.at(-1)
+  const plain = (t) => t.toLowerCase().replace(/[^\p{L}]/gu, '')
+  if (!author || last?.stanzas.length < 2 || end?.length !== 1) return parts
+  if (![plain(author), plain(author.split(' ').at(-1))].includes(plain(end[0]))) return parts
+  return [...parts.slice(0, -1), { ...last, stanzas: last.stanzas.slice(0, -1) }]
 }
 
 const historyUrl = (host, title) => `https://${host}/w/index.php?${new URLSearchParams({ title, action: 'history' })}`

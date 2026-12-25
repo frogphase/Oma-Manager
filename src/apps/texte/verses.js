@@ -6,6 +6,8 @@ const JUNK = [
 ].join(',')
 const BLOCK = /^(P|DIV|H[1-6]|LI|UL|OL|DL|DD|DT|TABLE|TBODY|TR|TD|TH|BLOCKQUOTE|CENTER)$/
 
+const PAGE_NUMBER = /\[\s*(?:S\.\s*)?[\dIVXLC]{1,5}[a-z]?\s*\]/g
+
 export function parseHtml(html) {
   // DOMParser führt nichts aus und lädt nichts nach
   const root = new DOMParser().parseFromString(html, 'text/html').body
@@ -39,7 +41,12 @@ function toLines(root, breakAtParagraph) {
     }
   }
   walk(root)
-  return lines
+  // Seitenzahlen des Buchs („[104]“) stehen mitten im Text. Bleibt die Zeile dadurch leer,
+  // muss sie ganz weg, denn eine Leerzeile würde als Strophenende gelten.
+  return lines.flatMap((line) => {
+    const rest = line.replace(PAGE_NUMBER, '')
+    return rest !== line && !rest.trim() ? [] : [rest]
+  })
 }
 
 function toStanzas(lines) {
@@ -59,15 +66,18 @@ function toStanzas(lines) {
 const isIndented = (line) => /^ ?\u00a0/.test(line ?? '')
 const firstLine = (lines) => lines.find((l) => l.trim())
 
-// Häufigste Strophenlänge
+// Strophenlänge, wenn (fast) alle Strophen gleich lang sind, sonst 0
 function usualLength(stanzas) {
+  if (stanzas.length < 3) return 0
   const count = new Map()
   for (const s of stanzas) count.set(s.length, (count.get(s.length) ?? 0) + 1)
-  return [...count].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
+  const [length, times] = [...count].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]
+  return times / stanzas.length >= 0.7 ? length : 0
 }
 
 // Ein Gedicht, das im Buch über mehrere Seiten läuft, steht in mehreren Kästen.
-// Ob am Seitenwechsel eine Strophe endet, verrät die Einrückung oder die übliche Strophenlänge.
+// Ob am Seitenwechsel eine Strophe endet, verrät eine Leerzeile, die Einrückung oder, bei
+// gleich langen Strophen, deren Länge. Ohne solche Hinweise läuft die Strophe weiter.
 export function joinPages(pages) {
   const parts = pages.map((lines) => ({ stanzas: toStanzas(lines), indented: isIndented(firstLine(lines)), gap: !lines[0]?.trim() && !lines[1]?.trim() && lines.length > 2 }))
     .filter((p) => p.stanzas.length)
