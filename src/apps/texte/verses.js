@@ -63,8 +63,14 @@ function toStanzas(lines) {
   return stanzas
 }
 
-const isIndented = (line) => /^ ?\u00a0/.test(line ?? '')
-const firstLine = (lines) => lines.find((l) => l.trim())
+const indent = (line) => line?.match(/^\s*/)[0].replace(/[^\u00a0\u2000-\u200a\u3000]/g, '').length ?? 0
+
+// Beginnt die Seite mit einer eingerückten Anfangszeile? Nur dann, wenn die Zeile weiter
+// eingerückt ist als die folgende; manchmal steht nämlich die ganze Strophe eingerückt.
+function startsIndented(lines) {
+  const [first, second] = lines.filter((l) => l.trim())
+  return indent(first) > indent(second)
+}
 
 // Strophenlänge, wenn (fast) alle Strophen gleich lang sind, sonst 0
 function usualLength(stanzas) {
@@ -79,7 +85,7 @@ function usualLength(stanzas) {
 // Ob am Seitenwechsel eine Strophe endet, verrät eine Leerzeile, die Einrückung oder, bei
 // gleich langen Strophen, deren Länge. Ohne solche Hinweise läuft die Strophe weiter.
 export function joinPages(pages) {
-  const parts = pages.map((lines) => ({ stanzas: toStanzas(lines), indented: isIndented(firstLine(lines)), gap: !lines[0]?.trim() && !lines[1]?.trim() && lines.length > 2 }))
+  const parts = pages.map((lines) => ({ stanzas: toStanzas(lines), indented: startsIndented(lines), gap: !lines[0]?.trim() && !lines[1]?.trim() && lines.length > 2 }))
     .filter((p) => p.stanzas.length)
   const usual = usualLength(parts.flatMap((p) => (p.stanzas.length > 2 ? p.stanzas.slice(1, -1) : [])))
   const result = []

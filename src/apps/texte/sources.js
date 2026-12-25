@@ -167,7 +167,7 @@ export async function search(text, signal) {
       findSource(`${some} ${IN_WIKISOURCE}`, 0, signal),
       findSongs(`${some} ${IN_WIKIPEDIA}`, 0, signal),
     ])
-    hits = mix(sourceHits(s), songHits(w))
+    hits = mix(sourceHits(s), songHits(w)).slice(0, 6)
   }
   return { hits: rank(unique(hits), term), more: first.open ? nextPage(PAGE_SIZE) : null }
 }
