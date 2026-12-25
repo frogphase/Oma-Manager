@@ -4,6 +4,7 @@
 // Neuere Lieder sind urheberrechtlich geschützt und stehen in keiner der beiden.
 import { createApi, pagesOf, unique } from '../../lookup/api.js'
 import { parseHtml, removeJunk, collectPoems, collectLoose, toParts, toStanzas, dropTitle } from './verses.js'
+import { fits, isLine } from './match.js'
 
 const wikisource = createApi('de.wikisource.org')
 const wikipedia = createApi('de.wikipedia.org')
@@ -26,6 +27,9 @@ const PAGE_SIZE = 10
 export function cleanTerm(text) {
   const plain = text.replace(/["„“”:|~*?\\!()[\]{}<>/^+=]/g, ' ').replace(/(^|\s)-+/g, ' ').replace(/\s+/g, ' ').trim()
   const short = plain
+    // „Weihnachtsgedicht“ steht in keinem Gedicht, „Weihnacht“ schon
+    .replace(/(\p{L}{4,}?)s?gedichte?(?=\s|$)/giu, '$1')
+    .replace(/^(ein )?gedicht (über|zum|zur|zu) ((den|die|das|der|dem) )?/i, '')
     .replace(/^(die |das |alle )?(gedichte|balladen|lieder|liedtexte|texte) (von|aus|über|zu|zum|zur) /i, '')
     .replace(/(^|\s)(liedtexte?|songtexte?|lyrics|volltext|text|vollständig(er|e|es)?|komplett(er|e|es)?|ganzer|gedichte?)(?=\s|$)/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -121,55 +125,53 @@ function rank(hits, term) {
 // Abwechselnd aus beiden Quellen, damit keine die andere verdrängt
 const mix = (a, b) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean)
 
+// Beide Quellen gleichzeitig fragen
+async function ask(query, offset, signal) {
+  const [s, w] = await Promise.all([
+    findSource(`${query} ${IN_WIKISOURCE}`, offset, signal),
+    findSongs(`${query} ${IN_WIKIPEDIA}`, offset, signal),
+  ])
+  return { s, w, hits: mix(sourceHits(s), songHits(w)), open: Boolean(s.continue || w.continue) }
+}
+
+// Texte, in denen die gesuchten Wörter zusammen in einer Zeile stehen („Wer reitet so spät“)
+const askLine = async (term, signal) => (isLine(term) ? (await ask(`"${term}"~2`, 0, signal)).hits : [])
+
 // Vorschläge beim Tippen: letztes Wort darf unvollständig sein
 export async function suggest(text, signal) {
   const term = cleanTerm(text)
   if (term.length < 2) return { hits: [] }
-  const query = `${term}*`
-  const [s, w] = await Promise.all([
-    findSource(`${query} ${IN_WIKISOURCE}`, 0, signal),
-    findSongs(`${query} ${IN_WIKIPEDIA}`, 0, signal),
-  ])
-  return { hits: rank(mix(sourceHits(s), songHits(w)), term).slice(0, 6) }
+  const { hits } = await ask(`${term}*`, 0, signal)
+  return { hits: rank(hits.filter((h) => fits(h, term, true)), term).slice(0, 6) }
 }
 
 export async function search(text, signal) {
   const term = cleanTerm(text)
-  const page = async (offset, sig) => {
-    const [s, w] = await Promise.all([
-      findSource(`${term} ${IN_WIKISOURCE}`, offset, sig),
-      findSongs(`${term} ${IN_WIKIPEDIA}`, offset, sig),
-    ])
-    return { s, w, open: Boolean(s.continue || w.continue) }
-  }
   const nextPage = (offset) => async (sig) => {
-    const { s, w, open } = await page(offset, sig)
-    return { hits: mix(sourceHits(s), songHits(w)), more: open ? nextPage(offset + PAGE_SIZE) : null }
+    const { hits, open } = await ask(term, offset, sig)
+    return { hits, more: open ? nextPage(offset + PAGE_SIZE) : null }
   }
 
-  const first = await page(0, signal)
-  let hits = mix(sourceHits(first.s), songHits(first.w))
-  if (hits.length < 3) {
-    // Tippfehler? Vorschlag der Suche nehmen und Titel suchen, die ähnlich anfangen
-    const fixes = [first.s, first.w].map((d) => d.query?.searchinfo?.suggestion)
-    const [s, w, alike] = await Promise.all([
-      fixes[0] ? findSource(fixes[0], 0, signal) : {},
-      fixes[1] ? findSongs(fixes[1], 0, signal) : {},
-      wikisource({ ...SOURCE_PROPS, generator: 'prefixsearch', gpssearch: term, gpslimit: '10' }, signal),
-    ])
-    hits = [...hits, ...sourceHits(alike), ...mix(sourceHits(s), songHits(w))]
+  const [first, line] = await Promise.all([ask(term, 0, signal), askLine(term, signal)])
+  const good = [...first.hits.filter((h) => fits(h, term)), ...line]
+  if (good.length) {
+    // Erst was wirklich passt, danach Texte, in denen die Wörter nur vorkommen
+    return { hits: unique([...rank(good, term), ...first.hits]), more: first.open ? nextPage(PAGE_SIZE) : null }
   }
+
+  // Tippfehler? Vorschlag der Suche nehmen und Titel suchen, die ähnlich anfangen
+  const fixes = [first.s, first.w].map((d) => d.query?.searchinfo?.suggestion)
   const words = term.split(' ').filter((w) => w.length > 3)
-  if (!hits.length && words.length > 1) {
+  const [s, w, alike, some] = await Promise.all([
+    fixes[0] ? findSource(fixes[0], 0, signal) : {},
+    fixes[1] ? findSongs(fixes[1], 0, signal) : {},
+    wikisource({ ...SOURCE_PROPS, generator: 'prefixsearch', gpssearch: term, gpslimit: '10' }, signal),
     // Ein Wort zu viel oder falsch erinnert: Treffer mit möglichst vielen der Wörter
-    const some = `(${words.join(' OR ')})`
-    const [s, w] = await Promise.all([
-      findSource(`${some} ${IN_WIKISOURCE}`, 0, signal),
-      findSongs(`${some} ${IN_WIKIPEDIA}`, 0, signal),
-    ])
-    hits = mix(sourceHits(s), songHits(w)).slice(0, 6)
-  }
-  return { hits: rank(unique(hits), term), more: first.open ? nextPage(PAGE_SIZE) : null }
+    words.length > 1 ? ask(`(${words.join(' OR ')})`, 0, signal) : { hits: [] },
+  ])
+  const hits = [...sourceHits(alike), ...mix(sourceHits(s), songHits(w)), ...some.hits]
+  // Bleibt nichts Passendes, lieber ehrlich „nicht gefunden“ als irgendwelche Gedichte
+  return { hits: rank(unique(hits.filter((h) => fits(h, term))), term), more: null }
 }
 
 // ---------- Lesen ----------

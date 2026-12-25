@@ -194,10 +194,10 @@ onUnmounted(() => {
         </button>
       </template>
       <p v-else-if="state === 'done' && onlySuggested" class="message">Drück auf „Suchen“, dann schaue ich gründlicher nach.</p>
-      <p v-else-if="state === 'done'" class="message">
-        Zu „{{ searchedFor }}“ habe ich nichts gefunden. Vielleicht hilft ein anderes oder ein kürzeres Wort?
-      </p>
-      <slot v-if="state === 'done'" name="after" :hits="hits" :term="searchedFor" />
+      <slot v-else-if="state === 'done'" name="empty" :term="searchedFor">
+        <p class="message">Zu „{{ searchedFor }}“ habe ich nichts gefunden. Vielleicht hilft ein anderes oder ein kürzeres Wort?</p>
+      </slot>
+      <slot v-if="state === 'done' && hits.length" name="after" :hits="hits" :term="searchedFor" />
       <slot v-if="state === 'idle'" name="start" />
     </template>
 
