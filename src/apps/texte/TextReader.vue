@@ -49,8 +49,8 @@ const byline = computed(() => [props.text.author, props.text.published].filter(B
         </p>
       </section>
       <details v-for="(version, i) in text.versions" :key="`v${i}`">
-        <summary>Andere Fassung lesen</summary>
-        <p v-for="(stanza, j) in version" :key="j">
+        <summary>Andere Fassung lesen{{ version.label ? `: ${version.label}` : '' }}</summary>
+        <p v-for="(stanza, j) in version.stanzas" :key="j">
           <span v-for="(line, k) in stanza" :key="k">{{ line }}</span>
         </p>
       </details>

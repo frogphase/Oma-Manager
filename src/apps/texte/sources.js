@@ -36,7 +36,11 @@ export function cleanTerm(text) {
 const plainWiki = (text) =>
   text
     .replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>|<!--[\s\S]*?-->/g, '')
+    // Vorlagen von innen nach außen entfernen, sie können verschachtelt sein
     .replace(/\{\{[^{}]*\}\}/g, '')
+    .replace(/\{\{[^{}]*\}\}/g, '')
+    .replace(/\{\{[^{}]*\}\}/g, '')
+    .replace(/\{\{[^\n]*|\}\}/g, '')
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1')
     .replace(/<[^>]+>|'{2,}/g, ' ')
     .replace(/&nbsp;/g, ' ')
@@ -52,9 +56,13 @@ function field(wikitext, name) {
 function firstVerse(wikitext, title) {
   const poem = wikitext.match(/<poem[^>]*>([\s\S]*?)(<\/poem>|$)/)?.[1]
   if (!poem) return ''
-  const lines = poem.split('\n').map(plainWiki).filter((l) => l.length > 3)
+  const all = poem.split('\n').map(plainWiki)
+  const start = all.findIndex((l) => l.length > 3)
+  if (start === -1) return ''
   const same = (l) => l.toLowerCase().replace(/[^\p{L}]/gu, '') === title.toLowerCase().replace(/ \(.*/, '').replace(/[^\p{L}]/gu, '')
-  return (lines.find((l) => !same(l)) ?? '').replace(/[,;:]$/, '')
+  // Erste Zeile überspringen, wenn sie nur die Überschrift ist (danach folgt eine Leerzeile)
+  const isTitle = same(all[start]) && !all[start + 1]
+  return (all.slice(isTitle ? start + 1 : start).find((l) => l.length > 3) ?? '').replace(/[,;:]$/, '')
 }
 
 const year = (text) => text.match(/\b1[0-9]{3}\b/)?.[0] ?? ''
@@ -233,6 +241,22 @@ async function loadSong(name, signal) {
 const TEXT_HEADING = /text|strophe|wortlaut|gedicht|^lied$|original|fassung/i
 const OTHER_HEADING = /geschichte|entstehung|parodie|umdichtung|übersetz|überliefer|rezeption|interpretation|deutung|literatur|kritik|varianten der melodie/i
 
+// Zusammengehörige Kästen zu Fassungen bündeln
+function groupVersions(poems) {
+  const versions = []
+  for (const p of poems) {
+    const known = p.table && versions.find((v) => v.table === p.table && v.column === p.column)
+    if (known) known.stanzas.push(...p.stanzas)
+    else versions.push({ ...p, stanzas: [...p.stanzas] })
+  }
+  // Jede Strophe in einem eigenen Kasten: zusammen ergeben sie das Lied
+  const section = versions.filter((v) => v.section === versions[0].section && !v.table)
+  if (section.length > 2 && section.every((v) => v.stanzas.length === 1)) {
+    return [{ ...section[0], stanzas: section.flatMap((v) => v.stanzas) }, ...versions.filter((v) => !section.includes(v))]
+  }
+  return versions
+}
+
 export function readSong(html, name) {
   const root = removeJunk(parseHtml(html))
   const all = collectPoems(root)
@@ -242,22 +266,18 @@ export function readSong(html, name) {
   const size = (p) => p.stanzas.flat().length
 
   let versions = []
-  if (inText.length) {
-    const section = inText.filter((p) => p.section === inText[0].section)
-    // Jede Strophe in einem eigenen Kasten: zusammen ergeben sie das Lied
-    if (section.length > 2 && section.every((p) => p.stanzas.length === 1)) versions = [section.flatMap((p) => p.stanzas)]
-    else versions = inText.map((p) => p.stanzas)
-  } else if (all.length) {
-    versions = [[...all].sort((a, b) => size(b) - size(a))[0].stanzas]
-  }
-  const [main, ...others] = versions
+  if (inText.length) versions = groupVersions(inText)
+  else if (all.length) versions = [[...all].sort((a, b) => size(b) - size(a))[0]]
+  // Heute gesungene Fassung vor dem historischen Original zeigen
+  const current = versions.findIndex((v) => /gebräuchlich|heutig|modern/i.test(v.label))
+  const [main] = versions.splice(Math.max(0, current), 1)
   return {
     source: 'Wikipedia',
     title: name.replace(/ \((Lied|Volkslied|Kirchenlied|Weihnachtslied|Kinderlied)\)$/, ''),
     author: '',
     published: '',
-    parts: main ? [{ heading: '', stanzas: main }] : [],
-    versions: others,
+    parts: main ? [{ heading: '', stanzas: main.stanzas }] : [],
+    versions,
     links: [],
     url: pageUrl('de.wikipedia.org', name),
     history: historyUrl('de.wikipedia.org', name),

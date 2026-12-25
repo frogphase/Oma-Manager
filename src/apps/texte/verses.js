@@ -96,6 +96,24 @@ export function dropTitle(stanzas, titles) {
 
 const headingOf = (el) => el.textContent.replace(/\s+/g, ' ').trim()
 
+// Position einer Zelle in ihrer Zeile, verbundene Zellen mitgezählt
+function columnOf(cell) {
+  let column = 0
+  for (let c = cell.previousElementSibling; c; c = c.previousElementSibling) column += c.colSpan || 1
+  return column
+}
+
+// Verschiedene Fassungen stehen oft als Tabellenspalten nebeneinander.
+// Liefert Tabelle, Spalte und deren Überschrift („Originaltext“, „Gebräuchliche Fassung“)
+function placeInTable(el) {
+  const cell = el.closest('td, th')
+  const table = cell?.closest('table')
+  if (!table) return { table: null, column: 0, label: '' }
+  const column = columnOf(cell)
+  const head = [...table.querySelectorAll('th')].find((th) => th.closest('table') === table && columnOf(th) === column)
+  return { table, column, label: head ? headingOf(head) : '' }
+}
+
 // Alle Versblöcke der Seite in Reihenfolge, jeweils mit der Überschrift darüber
 export function collectPoems(root) {
   const poems = []
@@ -106,7 +124,7 @@ export function collectPoems(root) {
     if (/^H\d$/.test(el.nodeName)) {
       heading = headingOf(el)
       section++
-    } else poems.push({ heading, section, lines: toLines(el, false) })
+    } else poems.push({ heading, section, ...placeInTable(el), lines: toLines(el, false) })
   }
   return poems
 }
