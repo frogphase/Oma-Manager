@@ -1,9 +1,12 @@
 // Zentrale Liste aller Anwendungen im Oma-Manager.
 // Neue App hinzufügen: Eintrag hier ergänzen + Komponente unter src/apps/<name>/ anlegen.
-// hidden: true blendet die Kachel auf der Startseite aus, die App bleibt per Adresse erreichbar.
+// area: auf welcher Übersicht die Kachel erscheint. „spiele“ ist die Startseite (#/),
+//       „suche“ ist die eigene Übersicht #/suche. Beide verlinken bewusst nicht aufeinander.
+// hidden: true blendet die Kachel aus, die App bleibt per Adresse erreichbar.
 export const apps = [
   {
     id: 'memory',
+    area: 'spiele',
     title: 'Memory',
     icon: '🃏',
     description: 'Finde die passenden Paare',
@@ -11,6 +14,7 @@ export const apps = [
   },
   {
     id: 'sudoku',
+    area: 'spiele',
     title: 'Sudoku',
     icon: '🔢',
     description: 'Zahlenrätsel in drei Stufen',
@@ -18,6 +22,7 @@ export const apps = [
   },
   {
     id: 'klicker',
+    area: 'spiele',
     title: 'Klicker',
     icon: '⭐',
     description: 'Klicken, Punkte sammeln, Helfer kaufen',
@@ -25,11 +30,24 @@ export const apps = [
     hidden: true,
   },
   {
-    id: 'nachschlagen',
-    title: 'Nachschlagen',
+    id: 'lexikon',
+    area: 'suche',
+    title: 'Lexikon',
     icon: '📖',
-    description: 'Wissen aus Wikipedia, groß und einfach',
-    component: () => import('./apps/nachschlagen/Nachschlagen.vue'),
-    hidden: true, // noch im Test
+    description: 'Wissen nachschlagen',
+    component: () => import('./apps/lexikon/Lexikon.vue'),
+  },
+  {
+    id: 'texte',
+    area: 'suche',
+    title: 'Gedichte & Lieder',
+    icon: '📜',
+    description: 'Texte suchen und lesen',
+    component: () => import('./apps/texte/Texte.vue'),
   },
 ]
+
+export const areas = {
+  spiele: { route: 'home', title: 'Omas Ecke', heading: '🌻 Omas Ecke', back: '← Zurück zur Übersicht', welcome: 'Schön, dass du da bist! Was möchtest du machen?' },
+  suche: { route: 'suche', title: 'Suche', heading: '🔍 Suche', back: '← Zurück zur Auswahl', welcome: 'Was möchtest du finden?' },
+}

@@ -1,31 +1,14 @@
 // Zugriff auf die deutsche Wikipedia und Aufbereitung der Texte.
 // Es wird nur reiner Text übernommen, nie fremdes HTML in die Seite eingesetzt.
-const API = 'https://de.wikipedia.org/w/api.php'
-const CLIENT = 'OmasEcke/0.1 (https://frogphase.github.io/Oma-Manager/)'
-const TIMEOUT_MS = 15000
+import { createApi, pagesOf, unique } from '../../lookup/api.js'
+
+const api = createApi('de.wikipedia.org')
+
+// Artikel aus diesen Kategorien handeln von einem Gedicht oder Lied, dessen Wortlaut es eigens zu lesen gibt
+const VERSE_CATEGORIES = ['Ballade', 'Numinose Ballade', 'Gedicht', 'Volkslied', 'Weihnachtslied', 'Kinderlied', 'Wiegenlied', 'Studentenlied']
 
 // Abschnitte, die zum Lesen nichts beitragen
 const SKIP = /^(literatur|weblinks?|einzelnachweise|siehe auch|anmerkungen|fußnoten|quellen|belege|nachweise)\b/i
-
-const cache = new Map()
-
-async function api(params, signal) {
-  const query = new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params })
-  const url = `${API}?${query}`
-  if (cache.has(url)) return cache.get(url)
-
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const response = await fetch(url, {
-    headers: { 'Api-User-Agent': CLIENT }, // Wikipedia bittet Programme, sich vorzustellen
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  })
-  if (!response.ok) throw new Error(`Wikipedia antwortet mit ${response.status}`)
-  const data = await response.json()
-  if (data.error) throw new Error(data.error.info)
-  if (cache.size > 100) cache.clear()
-  cache.set(url, data)
-  return data
-}
 
 const HIT_PROPS = {
   action: 'query',
@@ -36,9 +19,9 @@ const HIT_PROPS = {
 }
 
 function toHits(data) {
-  return (data.query?.pages ?? [])
-    .sort((a, b) => a.index - b.index)
-    .map((p) => ({
+  return pagesOf(data).map((p) => ({
+      key: p.title,
+      icon: '📖',
       title: p.title,
       description: p.pageprops?.disambiguation !== undefined
         ? 'Das Wort hat mehrere Bedeutungen'
@@ -50,7 +33,7 @@ function toHits(data) {
 
 // Vorschläge beim Tippen: Artikel, die so anfangen (kleine Tippfehler sind erlaubt)
 export async function suggest(term, signal) {
-  return toHits(await api({ ...HIT_PROPS, generator: 'prefixsearch', gpssearch: term, gpslimit: '6' }, signal))
+  return { hits: toHits(await api({ ...HIT_PROPS, generator: 'prefixsearch', gpssearch: term, gpslimit: '6' }, signal)) }
 }
 
 const fullText = (term, signal) =>
@@ -62,10 +45,7 @@ export async function search(term, signal) {
   let texts = toHits(first)
   const better = first.query?.searchinfo?.suggestion
   if (!texts.length && better) texts = toHits(await fullText(better, signal))
-  const seen = new Set()
-  return [...titles, ...texts]
-    .filter((h) => !seen.has(h.title) && seen.add(h.title))
-    .slice(0, 8)
+  return { hits: unique([...titles.hits, ...texts]).slice(0, 8) }
 }
 
 // Artikel laden. Liefert null, wenn es ihn nicht gibt.
@@ -75,7 +55,9 @@ export async function loadArticle(title, signal) {
       action: 'query',
       titles: title,
       redirects: '1',
-      prop: 'extracts|pageimages|info|pageprops|description',
+      prop: 'extracts|pageimages|info|pageprops|description|categories',
+      clcategories: VERSE_CATEGORIES.map((c) => `Kategorie:${c}`).join('|'),
+      cllimit: 'max',
       explaintext: '1',
       exsectionformat: 'wiki',
       inprop: 'url',
@@ -94,6 +76,8 @@ export async function loadArticle(title, signal) {
     url: page.canonicalurl,
     image: page.thumbnail ?? null,
     file: page.pageimage ?? null,
+    // Titel ohne Zusatz („Erlkönig (Ballade)“), mit dem sich der Wortlaut suchen lässt
+    verse: page.categories?.length ? page.title.replace(/ \([^)]*\)$/, '') : null,
     meanings: null,
     intro: [],
     sections: [],

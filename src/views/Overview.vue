@@ -1,12 +1,15 @@
 <script setup>
-import { apps } from '../apps.js'
+// Kachelseite eines Bereichs: Startseite mit den Spielen oder „Suche“
+import { computed } from 'vue'
+import { apps, areas } from '../apps.js'
 
-const visibleApps = apps.filter((app) => !app.hidden)
+const props = defineProps({ area: { type: String, required: true } })
+const visibleApps = computed(() => apps.filter((app) => app.area === props.area && !app.hidden))
 </script>
 
 <template>
-  <p class="welcome">Schön, dass du da bist! Was möchtest du machen?</p>
-  <div class="app-grid">
+  <p class="welcome">{{ areas[area].welcome }}</p>
+  <div class="app-grid" :class="area">
     <RouterLink v-for="app in visibleApps" :key="app.id" :to="`/${app.id}`" class="app-tile">
       <span class="app-icon" aria-hidden="true">{{ app.icon }}</span>
       <span class="app-title">{{ app.title }}</span>
@@ -25,6 +28,8 @@ const visibleApps = apps.filter((app) => !app.hidden)
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1.5rem;
 }
+/* Zwei große Kacheln nebeneinander */
+.app-grid.suche { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); max-width: 1000px; }
 .app-tile {
   display: flex;
   flex-direction: column;
@@ -45,6 +50,11 @@ const visibleApps = apps.filter((app) => !app.hidden)
   border-color: var(--accent);
 }
 .app-icon { font-size: 5rem; line-height: 1; }
-.app-title { font-size: 2rem; font-weight: 700; }
+.app-title { font-size: 2rem; font-weight: 700; line-height: 1.2; text-align: center; }
 .app-desc { font-size: 1.3rem; color: var(--muted); text-align: center; }
+
+@media (max-height: 760px) {
+  .welcome { font-size: 1.4rem; margin-bottom: 1rem; }
+  .app-tile { padding: 1.2rem 1rem; }
+}
 </style>

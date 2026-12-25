@@ -1,0 +1,135 @@
+// Verse aus dem HTML von Wikisource und Wikipedia herauslösen.
+// Ergebnis ist reiner Text: Strophen als Listen von Zeilen.
+const JUNK = [
+  'style', 'script', 'figure', 'audio', 'sup.reference', '.references', '.references-small', '.mw-editsection',
+  '#textdaten', '#GesprochenerText', '#spoken', '.PageNumber', '.zeilennummer', '.ws-noexport', '.noprint',
+].join(',')
+const BLOCK = /^(P|DIV|H[1-6]|LI|UL|OL|DL|DD|DT|TABLE|TBODY|TR|TD|TH|BLOCKQUOTE|CENTER)$/
+
+export function parseHtml(html) {
+  // DOMParser führt nichts aus und lädt nichts nach
+  const root = new DOMParser().parseFromString(html, 'text/html').body
+  return root
+}
+
+export function removeJunk(root) {
+  root.querySelectorAll(JUNK).forEach((el) => el.remove())
+  return root
+}
+
+// Text eines Elements in Zeilen; '' steht für eine Leerzeile, also ein Strophenende.
+// breakAtParagraph: Absätze trennen Strophen (nur außerhalb von .poem richtig)
+function toLines(root, breakAtParagraph) {
+  const lines = ['']
+  const newLine = () => lines.push('')
+  const endLine = () => lines.at(-1).trim() && newLine()
+  const walk = (node) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) lines[lines.length - 1] += child.data.replace(/[\n\t ]+/g, ' ')
+      else if (child.nodeName === 'BR') newLine()
+      else if (child.nodeType === 1) {
+        const block = BLOCK.test(child.nodeName)
+        if (block) endLine()
+        walk(child)
+        if (block) {
+          endLine()
+          if (breakAtParagraph) newLine()
+        }
+      }
+    }
+  }
+  walk(root)
+  return lines
+}
+
+function toStanzas(lines) {
+  const stanzas = []
+  let current = []
+  for (const line of [...lines, '']) {
+    const text = line.replace(/\s+/g, ' ').trim()
+    if (text) current.push(text)
+    else if (current.length) {
+      stanzas.push(current)
+      current = []
+    }
+  }
+  return stanzas
+}
+
+const isIndented = (line) => /^ ?\u00a0/.test(line ?? '')
+const firstLine = (lines) => lines.find((l) => l.trim())
+
+// Häufigste Strophenlänge
+function usualLength(stanzas) {
+  const count = new Map()
+  for (const s of stanzas) count.set(s.length, (count.get(s.length) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
+}
+
+// Ein Gedicht, das im Buch über mehrere Seiten läuft, steht in mehreren Kästen.
+// Ob am Seitenwechsel eine Strophe endet, verrät die Einrückung oder die übliche Strophenlänge.
+export function joinPages(pages) {
+  const parts = pages.map((lines) => ({ stanzas: toStanzas(lines), indented: isIndented(firstLine(lines)), gap: !lines[0]?.trim() && !lines[1]?.trim() && lines.length > 2 }))
+    .filter((p) => p.stanzas.length)
+  const usual = usualLength(parts.flatMap((p) => (p.stanzas.length > 2 ? p.stanzas.slice(1, -1) : [])))
+  const result = []
+  for (const part of parts) {
+    const last = result.at(-1)
+    const [first, ...rest] = part.stanzas
+    const newStanza = !last || part.indented || part.gap || (usual ? last.length >= usual : false)
+    if (newStanza) result.push([...first])
+    else last.push(...first)
+    result.push(...rest)
+  }
+  return result
+}
+
+const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+// Überschrift am Anfang weglassen, wenn sie nur den Titel wiederholt
+export function dropTitle(stanzas, titles) {
+  const known = titles.filter(Boolean).map((t) => letters(t.replace(/ \([^)]*\)$/, '')))
+  const [first, ...rest] = stanzas
+  if (first?.length === 1 && rest.length && known.includes(letters(first[0]))) return rest
+  return stanzas
+}
+
+const headingOf = (el) => el.textContent.replace(/\s+/g, ' ').trim()
+
+// Alle Versblöcke der Seite in Reihenfolge, jeweils mit der Überschrift darüber
+export function collectPoems(root) {
+  const poems = []
+  let heading = ''
+  let section = 0
+  for (const el of root.querySelectorAll('h2, h3, h4, .poem')) {
+    if (el.parentElement?.closest('.poem')) continue
+    if (/^H\d$/.test(el.nodeName)) {
+      heading = headingOf(el)
+      section++
+    } else poems.push({ heading, section, lines: toLines(el, false) })
+  }
+  return poems
+}
+
+// Notlösung für Seiten ohne .poem: Absätze mit Zeilenumbrüchen
+export function collectLoose(root) {
+  const blocks = [...root.querySelectorAll('p, dd, blockquote, td')].filter(
+    (el) => el.querySelectorAll('br').length >= 2 && !el.querySelector('p, table'),
+  )
+  return toStanzas(blocks.flatMap((el) => [...toLines(el, true), '']))
+}
+
+// Abschnitte (Überschrift + Strophen) für Gedichte und ganze Zyklen
+export function toParts(poems, titles) {
+  const parts = []
+  for (const poem of poems) {
+    const last = parts.at(-1)
+    if (last && last.section === poem.section) last.pages.push(poem.lines)
+    else parts.push({ heading: poem.heading, section: poem.section, pages: [poem.lines] })
+  }
+  return parts
+    .map((p) => ({ heading: p.heading, stanzas: dropTitle(joinPages(p.pages), [...titles, p.heading]) }))
+    .filter((p) => p.stanzas.length)
+}
+
+export { toStanzas }

@@ -61,6 +61,10 @@ onUnmounted(() => controller.abort())
         <p v-if="!article.intro.length">Zu diesem Artikel gibt es keine Einleitung.</p>
       </div>
 
+      <RouterLink v-if="article.verse" class="big-button primary verse" :to="{ name: 'texte', query: { suche: article.verse } }">
+        📜 Den ganzen Text suchen
+      </RouterLink>
+
       <section v-if="article.sections.length" class="more">
         <h2>Möchtest du mehr wissen?</h2>
         <div v-for="(s, i) in article.sections" :key="i" class="section" :class="{ open: opened.has(i) }">
@@ -97,6 +101,8 @@ figure { float: right; width: min(42%, 19rem); margin: 0.3rem 0 1rem 1.6rem; }
 figure img { display: block; width: 100%; height: auto; max-height: 24rem; object-fit: contain; border-radius: 16px; background: #fff; }
 figcaption { margin-top: 0.3rem; font-size: 0.75rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 figcaption a, footer a { color: inherit; }
+
+.verse { font-size: 1.25rem; padding: 0.5rem 1.2rem; }
 
 .more { margin-top: 1.5rem; }
 h2 { margin: 0 0 0.7rem; font-size: 1.6rem; }
